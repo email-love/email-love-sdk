@@ -4,6 +4,7 @@
 [![npm @email-love/core](https://img.shields.io/npm/v/@email-love/core?label=%40email-love%2Fcore)](https://www.npmjs.com/package/@email-love/core)
 [![Tests](https://github.com/email-love/email-love-sdk/actions/workflows/test.yml/badge.svg)](https://github.com/email-love/email-love-sdk/actions/workflows/test.yml)
 [![License: BSD-3-Clause](https://img.shields.io/badge/license-BSD--3--Clause-blue.svg)](LICENSE)
+[![email-love/email-love-sdk MCP server](https://glama.ai/mcp/servers/email-love/email-love-sdk/badges/score.svg)](https://glama.ai/mcp/servers/email-love/email-love-sdk)
 
 An open-source, drag-and-drop email editor you can put in your own app. People build emails from a design system's components and edit words, pictures and styles in place. You get email-ready HTML, rendered with MJML in the browser.
 
@@ -30,6 +31,7 @@ npx -y @email-love/cli check email.json       # or from a shell
 - **Claude Code**: `/plugin marketplace add email-love/email-love-sdk`, then `/plugin install email-love-sdk@email-love-sdk`. That adds the MCP server and a skill that tells Claude how to use it.
 - **Other MCP clients** (Cursor, Windsurf, Claude Desktop): `{ "mcpServers": { "email-love": { "command": "npx", "args": ["-y", "@email-love/cli", "mcp"] } } }`
 - **Docs for agents**: [llms.txt](llms.txt), [AGENTS.md](AGENTS.md), the [skill](plugins/email-love-sdk/skills/build-email/SKILL.md) and three [examples](examples) with their briefs.
+- **Try it first on Glama**: the [Glama listing](https://glama.ai/mcp/servers/email-love/email-love-sdk) shows the server's tools and quality score, and you can test it online with [MCP Inspector](https://glama.ai/mcp/inspector) before installing.
 
 ## Quick start
 
