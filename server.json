@@ -3,7 +3,7 @@
   "name": "io.github.email-love/email-love-sdk",
   "title": "Email Love",
   "description": "Build email-ready HTML emails from design-system components, check them and edit them visually.",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "websiteUrl": "https://github.com/email-love/email-love-sdk/tree/main/packages/cli",
   "repository": {
     "url": "https://github.com/email-love/email-love-sdk",
@@ -14,7 +14,7 @@
     {
       "registryType": "npm",
       "identifier": "@email-love/cli",
-      "version": "0.1.0",
+      "version": "0.1.1",
       "transport": {
         "type": "stdio"
       },

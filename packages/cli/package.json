@@ -1,6 +1,6 @@
 {
   "name": "@email-love/cli",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "Build email-ready HTML from design-system blocks, from the command line or as an MCP server for AI agents. Uses Email Love Core and opens emails in the open-source Email Love editor.",
   "license": "BSD-3-Clause",
   "author": "Email Love (https://www.emaillove.com)",
