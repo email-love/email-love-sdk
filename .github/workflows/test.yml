@@ -1,7 +1,7 @@
 name: test
 on: [push, pull_request]
 jobs:
-  test:
+  compatibility:
     runs-on: ubuntu-latest
     strategy:
       matrix:
@@ -26,3 +26,15 @@ jobs:
           npm --prefix integrations/next install
           npm --prefix integrations/next run build
           node integrations/next-smoke.mjs
+
+  # Keep the required branch checks stable as the browser matrix evolves.
+  test:
+    needs: compatibility
+    if: always()
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        node: [20, 22]
+    steps:
+      - name: Require every compatibility job to pass
+        run: test "${{ needs.compatibility.result }}" = success
