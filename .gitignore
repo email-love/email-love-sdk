@@ -2,3 +2,5 @@ node_modules/
 dist/
 !packages/core/dist/
 *.tgz
+integrations/dist-assets/
+integrations/next/.next/

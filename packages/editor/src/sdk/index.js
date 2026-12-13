@@ -1,10 +1,15 @@
 /**
- * @email-love/editor-sdk: the React component, and mountEmailLoveEditor for any other framework or none. Not published.
+ * @email-love/editor: the React component, and mountEmailLoveEditor for any other framework or none.
  */
 import { createElement } from 'react'
+import workerUrl from '../render/renderWorker.js?worker&url'
+import { useSdkRenderer } from '../render/localPreview.js'
 import { createRoot } from 'react-dom/client'
 import EmailLoveEditor, { loadStarterDesignSystem } from './EmailLoveEditor'
 
+// Vite emits the worker as a separate asset. Webpack can then resolve it against
+// its public path without treating the original library file as a browser origin.
+useSdkRenderer(workerUrl, async args => (await import('../render/previewRender.js')).renderPreview(args))
 export { EmailLoveEditor, loadStarterDesignSystem }
 export { addComponents, componentProblems, CATEGORIES, FIELD_TYPES } from '../../../core/src/components.js'
 export default EmailLoveEditor
@@ -23,11 +28,15 @@ export function mountEmailLoveEditor(element, options = {}) {
   ready.catch(() => {})
   const draw = () => root.render(createElement(EmailLoveEditor, { ...current,
     onOpen: session => { opened = session; arrived(session); current.onOpen?.(session) },
-    onError: error => { if (!opened) refused(error); current.onError?.(error) } }))
+    onError: error => { if (!opened && error?.code !== 'COMPONENT_PROBLEMS') refused(error); current.onError?.(error) } }))
   draw()
   return {
     ready,
     update(next) { current = { ...current, ...next }; draw() },
-    async destroy() { if (opened) await opened.close(); root.unmount() },
+    async destroy(options) {
+      if (opened) await opened.close(options)
+      else refused(Object.assign(new Error('Editor closed before opening.'), { code: 'SESSION_CLOSED' }))
+      root.unmount()
+    },
   }
 }

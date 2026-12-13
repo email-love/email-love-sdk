@@ -1,0 +1,5 @@
+{
+  "private": true,
+  "scripts": { "dev": "next dev --webpack -H 127.0.0.1", "build": "next build --webpack" },
+  "dependencies": { "@email-love/editor": "file:./editor.tgz", "next": "^16.0.0", "react": "^19.0.0", "react-dom": "^19.0.0" }
+}

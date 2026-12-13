@@ -1,0 +1,14 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Email Love • draft lab</title>
+<style>
+body{margin:0;font:15px system-ui;color:#20242c}header{display:flex;align-items:center;gap:12px;padding:12px 18px;flex-wrap:wrap}
+header button,header select{padding:8px;border-radius:6px;background:white;border:1px solid #abb4c4;color:inherit}
+header button:hover{background:#eff1ff}header button:disabled{opacity:.5}
+#editor{height:calc(100vh - 72px);min-height:640px}output{max-width:350px}
+</style></head><body>
+<header><strong>Email Love</strong><span id="mode"></span>
+<input id="subject" aria-label="Subject" placeholder="Subject"><button id="switcher">Open B</button><button id="save">Save</button><button id="discard">Discard</button>
+<select id="history" aria-label="Versions"></select><button id="restore">Restore</button>
+<button id="export">Export HTML</button><output id="message"></output></header>
+<div id="editor"></div><script type="module" src="/main.jsx"></script></body></html>

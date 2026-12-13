@@ -25,6 +25,7 @@ Without React of your own:
 
 ```js
 import { mountEmailLoveEditor } from '@email-love/editor'
+import '@email-love/editor/style.css'
 
 const editor = mountEmailLoveEditor(document.getElementById('editor'), { email, images })
 const session = await editor.ready
@@ -42,7 +43,7 @@ To try it without an app: `npm run demo` at the repository's root.
 
 ## Your app keeps the data
 
-The editor has no server and sends nothing anywhere. Your app decides where emails and pictures go:
+Editing and rendering run locally. Starter pictures, fonts and icons can load from external hosts. See [Self-hosting](https://help.emaillove.com/sdk/self-hosting). Your app decides where emails and pictures go:
 
 | Option | |
 | --- | --- |
@@ -50,7 +51,7 @@ The editor has no server and sends nothing anywhere. Your app decides where emai
 | `email.save(document)` | Keeps it. Throw to have it tried again (1, 3 and 8 seconds later); throw an error with `retry: false` not to |
 | `email.startFrom` | The document for an email with nothing saved yet. It isn't saved until it's changed |
 | `images.upload(file)` | Returns `{ url, alt }` or the address. It must be https. `images.types` and `images.maxBytes` limit the file |
-| `autosaveAfter` | Milliseconds after a change (2000); `null` to save only when asked |
+| `autosaveAfter` | Milliseconds after a change (2000); `null` to disable timed saves (closing still saves) |
 | `testSend({ to, subject, html })` | Shows Send test in the top bar. The editor makes the HTML; your app sends it |
 | `ai` | `{ writeAltText(src, alt), suggestSubjects({ subject, preheader, text }), assistant({ prompt, document, designSystem, selected, history }) }`, each optional. Shows Write with AI under a picture's alt text, Suggest by the subject, and Ask AI in the top bar. Ask AI's `document` replaces the email as one change that Undo takes back |
 | `collab` | `{ start({ session, presence, report }) }`, returning `{ select(presence), stop() }`. For your own co-editing: the editor shows the people you `report({ status, people })` and outlines the sections they have selected, tells you this person's selection through `select`, and takes teammates' edits through `session.receive(ops)` and `session.refresh()` |
@@ -62,13 +63,14 @@ The editor is the Email Love Builder's: layers, layouts, blocks and components o
 Email Love has a paid hosted version of the SDK, free for your first 50 users a month and then from $299 a month ([plans](https://emaillove.com/sdk)). On it, Email Love stores the pictures, sends the test emails and runs the AI (on the plan's AI credits: alt text and subject lines 1 each, an Ask AI draft 1, an edit 0.5). Your server makes a 10-minute editor token with its secret key, and `@email-love/editor/hosted` does the rest:
 
 ```jsx
-import { hostedEditor } from '@email-love/editor/hosted'
+import { hostedEditor, readTokenResponse } from '@email-love/editor/hosted'
 
-const hosted = hostedEditor({ getToken: () => fetch('/your-server/email-love-token').then(r => r.json()) })
-<EmailLoveEditor {...hosted} email={email} />
+// Create this client once for each workspace, person and draft.
+const hosted = hostedEditor({ getToken: () => fetch('/your-server/email-love-token', { method: 'POST' }).then(readTokenResponse) })
+const editor = <div style={{height: 720}}><EmailLoveEditor {...hosted} email={email} /></div>
 ```
 
-`hostedEditor({ getToken, ai: false })` leaves the AI buttons out. On Platform and up, live co-editing is a separate package that isn't open source: `hostedEditor({ getToken, coEditing })` with `coEditing` from `@email-love/co-editing`, and your server adds `"email"` (your id for the email) to its token request. The editor itself still calls no server: only `hosted.js` does, and only when you import it. See [the hosted docs](https://help.emaillove.com/sdk/authentication).
+`hostedEditor({ getToken, ai: false })` leaves the AI buttons out. On Platform and up, live co-editing is a separate package that isn't open source: `hostedEditor({ getToken, coEditing })` with `coEditing` from `@email-love/co-editing`, and your server adds `"email"` (your id for the email) to its token request. The hosted adapter handles service requests. See [the hosted docs](https://help.emaillove.com/sdk/authentication).
 
 ## Design systems
 
@@ -102,3 +104,11 @@ The editor's own code is in `src/components/eds2` and `src/sdk`. It imports Core
 ## Licence
 
 BSD 3-Clause, Copyright Email Love LLC. `dist/THIRD_PARTY_NOTICES.md` lists the packages the build includes and their licences. The Email Love name and logo aren't covered by the licence.
+
+## Switching, saving and discarding
+
+Use a new React key and a fresh hosted client per workspace, person and draft. Await `session.save()` before switching. A failed save should keep the current draft open. In plain JS, await `editor.destroy()` and mount again. Use `editor.update({ readOnly: true })` for display changes.
+
+`autosaveAfter: null` disables the timer. Unmount and close still save dirty work. To discard pending edits, await `session.close({ save: false })` before unmount, or `editor.destroy({ save: false })` in plain JS. This cannot undo a save already submitted. `onChange(document, { remote })` marks changes from collaborators.
+
+Pass React nodes in `leading` and `actions` for your own toolbar controls. See the [two-draft example](https://github.com/email-love/email-love-sdk/tree/main/integrations) and [session guide](https://help.emaillove.com/sdk/sessions). Type declarations ship for both entry points. TypeScript projects should install @types/react for their React version.
