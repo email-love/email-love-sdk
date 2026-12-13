@@ -208,6 +208,13 @@ export function createEditorSession({ designSystem, email = {}, images = {}, ass
     get error() { return error },
     get dirty() { return dirty() },
     get saves() { return saves },
+    // Restore a revision as one local undo step. Reuse the normal validation and save path.
+    replaceDocument(document) {
+      open()
+      if (!editor) throw problem('NOT_OPEN', 'The email is not open yet.')
+      const next = cleanDocument(clone(document))
+      editor.apply(() => next)
+    },
     getJSON: () => { if (!editor) throw problem('NOT_OPEN', 'The email isn’t open yet.'); return clone(editor.document) },
     getHTML: () => exported('html'),
     getMJML: () => exported('mjml'),

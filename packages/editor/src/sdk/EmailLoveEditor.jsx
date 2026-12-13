@@ -1,7 +1,7 @@
 /**
  * The Email Love Editor, for an app to embed: the Builder's email editor (pages/Eds2EmailEditor.jsx) made of the same
  * parts, on the SDK's session (packages/editor-sdk), which loads, saves and uploads through the app. It reaches no
- * Builder (hooks/publicEditor.test.js). Not published.
+ * Builder (hooks/publicEditor.test.js).
  *
  *   <EmailLoveEditor designSystem={…} components={[…]} email={{ open, save, startFrom }} images={{ upload }}
  *     modules={['ueds_basic_text', …]} name="Spring sale" readOnly onOpen={session => {}} onChange={document => {}} onError={error => {}} />
@@ -29,6 +29,8 @@
  *   it shows who else is there and which section each has selected, and teammates' edits arrive through the session
  *   (useCollab.js). Each browser still saves its own edits through email.save; onChange(document, { remote }) marks a
  *   teammate's.
+ * actions: the app's own buttons, at the right of the top bar (pages/TryEditor.jsx: Upgrade). leading: the app's own control
+ *   at the far left of the top bar (pages/TryEditor.jsx: back to the templates).
  * @email-love/editor/hosted (hosted.js) gives images, testSend and ai that Email Love runs, on a hosted plan; co-editing
  * on a hosted plan is a separate package (hostedEditor's coEditing option).
  * designSystem, components, assetBase, email, images, collab and autosaveAfter are read once, when it opens; the callbacks
@@ -113,7 +115,7 @@ export function withComponents(designSystem, components) {
   return { ds, error }
 }
 
-export default function EmailLoveEditor({ designSystem, components, assetBase, email, images, modules = null, readOnly = false, autosaveAfter, name = '', onNameChange, onOpen, onChange, onError, testSend, ai, hostedBadge, collab }) {
+export default function EmailLoveEditor({ designSystem, components, assetBase, email, images, modules = null, readOnly = false, autosaveAfter, name = '', onNameChange, onOpen, onChange, onError, testSend, ai, hostedBadge, collab, actions = null, leading = null }) {
   const latest = useRef({})
   latest.current = { onOpen, onChange, onError, onNameChange, testSend, ai }
   const [testing, setTesting] = useState(false)
@@ -322,6 +324,7 @@ export default function EmailLoveEditor({ designSystem, components, assetBase, e
           <div className="eds-prototype-toolbar">
             <header className="builder-toolbar is-canvas flex items-center justify-between gap-3 flex-wrap">
               <div className="builder-toolbar-leading">
+                {leading && <>{leading}<span className="cc-topbar-divider" aria-hidden="true" /></>}
                 {badge && <><Badge />
                 <span className="cc-topbar-divider" aria-hidden="true" /></>}
                 <button type="button" className="cc-icon-button" onClick={() => editor?.undo()} disabled={!canEdit || !editor?.canUndo} title="Undo (Ctrl+Z)" aria-label="Undo"><Undo2 size={17} /></button>
@@ -335,6 +338,7 @@ export default function EmailLoveEditor({ designSystem, components, assetBase, e
                 {together.status !== 'off' && <PresenceAvatars people={together.people} retry={together.retry} status={together.status === 'connected' ? 'connected' : together.status === 'unavailable' || together.status === 'disconnected' ? 'offline' : 'connecting'} />}
                 {assistantOn && canEdit && <Button onClick={() => setAsking(true)}><Sparkles size={16} aria-hidden="true" />Ask AI</Button>}
                 {typeof testSend === 'function' && <Button onClick={() => setTesting(true)} disabled={!editor}><Send size={16} aria-hidden="true" />Send test</Button>}
+                {actions}
               </div>
             </header>
           </div>

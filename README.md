@@ -10,7 +10,7 @@ An open-source, drag-and-drop email editor you can put in your own app. People b
 
 - **Design-system based.** Emails are made of components, not loose blocks, so every email stays on brand.
 - **Email-ready output.** HTML, MJML and plain text, tested across the inbox clients Email Love supports, Outlook included.
-- **No server.** Everything runs in the browser. Your app decides where emails and pictures are saved.
+- **No server.** Editing runs in the browser. Starter images and fonts can load from external hosts. Your app decides where emails and pictures are saved.
 - **217 components included.** The Ultimate Email Design System ([free on Figma](https://www.figma.com/community/file/1247396968159079452)) and four starter emails are built in. You can also bring your own.
 
 ## What's in it
@@ -32,6 +32,10 @@ npx -y @email-love/cli check email.json       # or from a shell
 - **Other MCP clients** (Cursor, Windsurf, Claude Desktop): `{ "mcpServers": { "email-love": { "command": "npx", "args": ["-y", "@email-love/cli", "mcp"] } } }`
 - **Docs for agents**: [llms.txt](llms.txt), [AGENTS.md](AGENTS.md), the [skill](plugins/email-love-sdk/skills/build-email/SKILL.md) and three [examples](examples) with their briefs.
 - **Try it first on Glama**: the [Glama listing](https://glama.ai/mcp/servers/email-love/email-love-sdk) shows the server's tools and quality score, and you can test it online with [MCP Inspector](https://glama.ai/mcp/inspector) before installing.
+
+## Runnable integrations
+
+[Open the two-draft sample](integrations) for a local or hosted editor, a loopback Node server, save and discard, version history, conflict detection and export. See the [changelog](CHANGELOG.md) before upgrading. For a fully local installation, [audit starter assets](https://help.emaillove.com/sdk/self-hosting).
 
 ## Quick start
 
@@ -90,7 +94,7 @@ const { html, mjml, errors } = await renderEmail(starterDesignSystem(), welcome.
 | `designSystem` | `{ tokens, components }`. Leave it out for the Ultimate Email Design System |
 | `components` | Your own components, added to the design system's |
 | `modules` | The component keys people can add |
-| `autosaveAfter` | Milliseconds after a change (default 2000); `null` to save only when asked |
+| `autosaveAfter` | Milliseconds after a change (default 2000); `null` to disable timed saves (closing still saves) |
 | `readOnly`, `onChange`, `onError`, `onOpen` | |
 
 The session from `onOpen` gives you `getHTML()`, `getMJML()`, `getText()`, `getJSON()`, `save()` and `subscribe()`. All the options are in the [editor's README](packages/editor). The document and design-system formats, and how to write your own components, are in [FORMAT.md](packages/core/FORMAT.md).
@@ -108,7 +112,7 @@ See the [editor's README](packages/editor) for what each one takes and returns.
 
 ## Paid hosted version
 
-If you'd rather not run those parts yourself, Email Love has a paid hosted version of the SDK. It adds image hosting, test emails and AI (Ask AI drafts and edits, alt text, subject lines) through `@email-love/editor/hosted`. Live co-editing is on Platform and up, through a separate package that isn't open source (`@email-love/co-editing`). Figma import and export to sending platforms are coming. It's free for your first 50 users a month, then plans start at $299 a month. Your server makes a short-lived editor token with a secret key, and the editor itself still calls no server. See [plans](https://emaillove.com/sdk) and the [hosted docs](https://help.emaillove.com/sdk/quick-start).
+If you'd rather not run those parts yourself, Email Love has a paid hosted version of the SDK. It adds image hosting, test emails and AI (Ask AI drafts and edits, alt text, subject lines) through `@email-love/editor/hosted`. Live co-editing is on Platform and up, through a separate package that isn't open source (`@email-love/co-editing`). Figma import and export to sending platforms are coming. It's free for your first 50 users a month, then plans start at $299 a month. Your server makes a short-lived editor token with a secret key, and the hosted adapter handles service requests. See [plans](https://emaillove.com/sdk) and the [hosted docs](https://help.emaillove.com/sdk/quick-start).
 
 ## Development
 

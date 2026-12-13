@@ -3,12 +3,12 @@
  * itself never calls a server; this file is the one part that does, and only when an app imports it.
  *
  *   import { EmailLoveEditor } from '@email-love/editor'
- *   import { hostedEditor } from '@email-love/editor/hosted'
- *   const hosted = hostedEditor({ getToken: () => fetch('/my-server/email-love-token').then(r => r.json()) })
+ *   import { hostedEditor, readTokenResponse } from '@email-love/editor/hosted'
+ *   const hosted = hostedEditor({ getToken: () => fetch('/my-server/email-love-token', { method: 'POST' }).then(readTokenResponse) })
  *   <EmailLoveEditor {...hosted} designSystem={…} email={…} />
  *
  * getToken asks the app's own server for an editor token (POST https://app.emaillove.com/api/sdk/v1/tokens with the
- * secret key) and returns it, as text or as { token, expiresAt }. It's asked again shortly before the token runs out,
+ * secret key) and returns it, as text or as { token, expiresAt }. It's requested again on use with a minute or less left,
  * and once more if Email Love says it has.
  *
  * Co-editing (Platform and up) is a separate package that isn't open source: hostedEditor({ getToken, coEditing }) with
@@ -40,6 +40,15 @@ export function tokenRoom(token) {
   return typeof room === 'string' && ROOM.test(room) ? room : null
 }
 
+/** Pass a fetch Response from the host app. Keep status and retry information on errors. */
+export async function readTokenResponse(response) {
+  const body = await response.json().catch(() => null)
+  if (!response.ok || !body?.token) throw problem(body?.code || 'HOSTED_TOKEN', body?.error || 'Could not open hosted services.', {
+    status: response.status, retryAfter: response.headers.get('Retry-After'),
+  })
+  return body
+}
+
 export function hostedClient({ getToken, apiBase = HOSTED_API, request = (...args) => globalThis.fetch(...args), now = () => Date.now() } = {}) {
   if (typeof getToken !== 'function') throw problem('HOSTED_GET_TOKEN', 'hostedEditor needs getToken: a function that returns an editor token from your server.')
   const base = String(apiBase).replace(/\/+$/, '')
@@ -48,10 +57,13 @@ export function hostedClient({ getToken, apiBase = HOSTED_API, request = (...arg
     if (!renew && held && held.until - RENEW_BEFORE > now()) return held.token
     asking ||= Promise.resolve().then(getToken).then(answer => {
       const value = typeof answer === 'string' ? answer : answer?.token
+      if (!value && answer?.code) throw problem(answer.code, answer.error || 'Token request failed.', {
+        status: answer.status, retryAfter: answer.retryAfter,
+      })
       if (typeof value !== 'string' || !value) throw problem('HOSTED_TOKEN', 'getToken returned no editor token.')
       const until = (answer && typeof answer === 'object' && Date.parse(answer.expiresAt)) || tokenExpiry(value) || now() + RENEW_BEFORE
       held = { token: value, until }
-      if (answer && typeof answer === 'object' && typeof answer.badge === 'boolean') badge = answer.badge
+      badge = answer?.badge !== false
       return value
     }).finally(() => { asking = null })
     return asking
@@ -62,7 +74,7 @@ export function hostedClient({ getToken, apiBase = HOSTED_API, request = (...arg
       const answer = await response.json().catch(() => ({}))
       if (response.ok) return answer
       if (response.status === 401 && attempt === 0) continue // run out: ask for a new one, once
-      throw problem(answer.code || 'HOSTED_FAILED', answer.error || 'Email Love couldn’t do that. Please try again.', { status: response.status })
+      throw problem(answer.code || 'HOSTED_FAILED', answer.error || 'Email Love couldn’t do that. Please try again.', { status: response.status, retryAfter: response.headers?.get?.('Retry-After') })
     }
   }
   return {

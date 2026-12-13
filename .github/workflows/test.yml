@@ -6,10 +6,23 @@ jobs:
     strategy:
       matrix:
         node: [20, 22]
+        react: [18, 19]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
           node-version: ${{ matrix.node }}
       - run: npm install
+      - run: npm install --no-save react@${{ matrix.react }} react-dom@${{ matrix.react }} @types/react@${{ matrix.react }} typescript@5 playwright
       - run: npm test
+      - run: npx tsc --noEmit --strict --module nodenext --jsx react integrations/check.tsx
+      - run: npx playwright install --with-deps chromium
+      - run: node integrations/browser.mjs
+      - name: Next.js production preview
+        if: matrix.node == 22 && matrix.react == 19
+        run: |
+          (cd packages/editor && npm pack --ignore-scripts --pack-destination ../../integrations/next)
+          mv integrations/next/email-love-editor-*.tgz integrations/next/editor.tgz
+          npm --prefix integrations/next install
+          npm --prefix integrations/next run build
+          node integrations/next-smoke.mjs

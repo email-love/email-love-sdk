@@ -108,6 +108,14 @@ export const browserWorker = () => {
 }
 
 let client = null
+// The embedded editor has no Builder preview server. Fall back to local rendering
+// when a host blocks workers or serves its application assets from a separate CDN.
+export function useSdkRenderer(url, renderInPage) {
+  client ||= createRenderClient({
+    createWorker: () => new Worker(new URL(url, globalThis.location.href), { type: 'module', name: 'email-renderer' }),
+    renderInPage,
+  })
+}
 /** The one renderer client for the page: the editor's previews and render/mjml.js share its worker. */
 export const renderClient = () => (client ||= createRenderClient({ createWorker: browserWorker }))
 
