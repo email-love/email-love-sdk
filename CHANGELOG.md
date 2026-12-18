@@ -8,6 +8,8 @@
 - Social icons wrap on phones instead of making the email wider than the screen.
 - Text after a nested button or nested social icons starts below them.
 - GIFs keep their shape in Outlook 2019.
+- Text and buttons in nested columns keep their spacing in Outlook on Windows.
+- Right-aligned social icons stay on the right in Outlook on Mac and phones.
 - Buttons from the included components fit inside their row.
 - In dark mode, a badge beside the logo is no longer replaced by the logo.
 

@@ -1,4 +1,4 @@
-import { ADVANCED_KINDS, MJML_ELEMENT_KINDS, PLACEHOLDER_COLORS, interactiveIcon, itemPadding, normalizeContent, renderContentHTML, isSafeContentURL, socialFit, socialPhoneWidth } from './edsContent.mjs'
+import { ADVANCED_KINDS, MJML_ELEMENT_KINDS, PLACEHOLDER_COLORS, interactiveIcon, itemPadding, normalizeContent, pictureSize, renderContentHTML, isSafeContentURL, socialFit, socialPhoneWidth } from './edsContent.mjs'
 import { IN_EMAIL_CLASS } from './answerInEmail.mjs'
 import { ITEM_SIDE_PADDING, itemContentWidth, layoutColumnInnerWidths, phoneColumnInnerWidths } from './edsLayoutStyle.mjs'
 import { VISIBILITY, nestedPhoneClasses, normalizeLayoutTextStyle } from './layoutTextStyle.js'
@@ -18,6 +18,12 @@ export function advancedRenderValues(component, values) {
   if (!supportsLocalLayout(component)) return values
   return { ...values, ...Object.fromEntries(component.fields.map(column => [column.key, (values[column.key] || []).map(item => ADVANCED_KINDS.includes(item.kind) ? { ...item, kind: 'text', text: '' } : item)])) }
 }
+
+// Outlook on Windows ignores the padding on a <div>, so there an item's box goes in a cell with the same padding. Other mail
+// apps skip these comments and have the box alone. An item that shows on phones only is hidden in Outlook, so it has no cell:
+// an empty one would leave its padding behind.
+const inOutlookCell = (padding, box, showOn) => showOn === 'phone' ? box
+  : `<!--[if mso]><table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0"><tr><td style="padding:${padding};"><![endif]-->${box}<!--[if mso]></td></tr></table><![endif]-->`
 
 function basicChildHTML(item, tokens, mode, width, phoneWidth) {
   const attr = escapeHtml
@@ -47,7 +53,7 @@ function basicChildHTML(item, tokens, mode, width, phoneWidth) {
     const linkColor = resolveColour(tokens, style.linkColor) || tokens.color?.link
     let html = sanitizeRichText(item.text).html
     if (/^#[0-9a-f]{3,6}$/i.test(linkColor || '')) html = html.replace(/<a href="([^"]*)"(?: style="([^"]*)")?>/g, (full, href, existing = '') => /(^|;)\s*color\s*:/i.test(existing) ? full : `<a href="${href}" style="color:${linkColor};${existing}">`)
-    return `<div${classed}${style.direction ? ` dir="${style.direction}"` : ''} style="${inline}">${html}</div>`
+    return inOutlookCell(css.padding, `<div${classed}${style.direction ? ` dir="${style.direction}"` : ''} style="${inline}">${html}</div>`, style.showOn)
   }
   if (item.kind === 'button') {
     const chosen = buttonStyleOf(tokens, style.buttonStyle)
@@ -59,20 +65,20 @@ function basicChildHTML(item, tokens, mode, width, phoneWidth) {
     const buttonCSS = Object.entries({ ...css, color, padding: undefined, 'text-transform': tokens.button?.transform || 'none' }).filter(([, value]) => value !== undefined).map(([key, value]) => `${key}:${attr(value)}`).join(';')
     // A cell takes the button to its side, as MJML does for a row's own. On the button's own table, align makes it float:
     // what follows wraps beside it, in Outlook on Windows too, and the space under it goes.
-    return `<div${classed}${style.direction ? ` dir="${style.direction}"` : ''} style="${inline}"><table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="width:100%;"><tr><td align="${align}"><table role="presentation" cellpadding="0" cellspacing="0" border="0"><tr><td bgcolor="${background}" style="padding:12px 24px;background-color:${background};${border}border-radius:${Number.isInteger(style.borderRadius) ? style.borderRadius : Number(tokens.button?.radius) || 0}px;"><a${isSafeContentURL(item.url) ? ` href="${attr(item.url)}"` : ''} style="display:inline-block;${buttonCSS};">${attr(item.label)}</a></td></tr></table></td></tr></table></div>`
+    return inOutlookCell(css.padding, `<div${classed}${style.direction ? ` dir="${style.direction}"` : ''} style="${inline}"><table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="width:100%;"><tr><td align="${align}"><table role="presentation" cellpadding="0" cellspacing="0" border="0"><tr><td bgcolor="${background}" style="padding:12px 24px;background-color:${background};${border}border-radius:${Number.isInteger(style.borderRadius) ? style.borderRadius : Number(tokens.button?.radius) || 0}px;"><a${isSafeContentURL(item.url) ? ` href="${attr(item.url)}"` : ''} style="display:inline-block;${buttonCSS};">${attr(item.label)}</a></td></tr></table></td></tr></table></div>`, style.showOn)
   }
   if (item.kind === 'image') {
     const image = item.image || {}, source = mode === 'preview' && image.preview_src ? image.preview_src : image.src
-    return isSafeContentURL(source, true) ? `<div${classed} style="padding:12px 16px;"><img src="${attr(source)}" alt="${attr(image.alt || '')}" style="display:block;width:100%;height:auto;border:0;"></div>` : mode === 'preview' ? `<div${classed} style="padding:24px;${PLACEHOLDER_COLORS}text-align:center;">Choose an image</div>` : ''
+    return isSafeContentURL(source, true) ? inOutlookCell('12px 16px', `<div${classed} style="padding:12px 16px;"><img src="${attr(source)}" alt="${attr(image.alt || '')}"${pictureSize(width)} style="display:block;width:100%;height:auto;border:0;"></div>`, style.showOn) : mode === 'preview' ? `<div${classed} style="padding:24px;${PLACEHOLDER_COLORS}text-align:center;">Choose an image</div>` : ''
   }
-  if (item.kind === 'divider') return `<div style="padding:12px 16px;"><hr style="margin:0;border:0;border-top:1px solid ${attr(tokens.color?.border || '#d4d4d8')};"></div>`
+  if (item.kind === 'divider') return inOutlookCell('12px 16px', `<div style="padding:12px 16px;"><hr style="margin:0;border:0;border-top:1px solid ${attr(tokens.color?.border || '#d4d4d8')};"></div>`)
   if (item.kind === 'spacer') { const height = Number.isFinite(item.height) ? Math.max(0, Math.min(200, item.height)) : 24; return `<div style="height:${height}px;line-height:${height}px;">&#8202;</div>` }
   if (BOXED_KINDS.includes(item.kind)) {
-    return `<div${classed} style="padding:${css.padding};font-family:${attr(css['font-family'])};${item.kind === 'timer' ? '' : `color:${attr(tokens.color?.text || '#222222')};`}">${renderContentHTML(item.kind, item.content, { tokens, mode, width: timerRoom(width, style) })}</div>`
+    return inOutlookCell(css.padding, `<div${classed} style="padding:${css.padding};font-family:${attr(css['font-family'])};${item.kind === 'timer' ? '' : `color:${attr(tokens.color?.text || '#222222')};`}">${renderContentHTML(item.kind, item.content, { tokens, mode, width: timerRoom(width, style) })}</div>`, style.showOn)
   }
   // A Social block's side padding gives way in a column too narrow for two of its icons a line.
   const fit = item.kind === 'social' ? socialFit(item.content, width) : { width, left: ITEM_SIDE_PADDING, right: ITEM_SIDE_PADDING }
-  return `<div style="padding:${itemPadding(fit)};font-family:${attr(css['font-family'])};color:${attr(tokens.color?.text || '#222222')};">${renderContentHTML(item.kind, item.content, { tokens, mode, width: fit.width, phoneWidth: socialPhoneWidth(fit, phoneWidth), nested: true })}</div>`
+  return inOutlookCell(itemPadding(fit), `<div style="padding:${itemPadding(fit)};font-family:${attr(css['font-family'])};color:${attr(tokens.color?.text || '#222222')};">${renderContentHTML(item.kind, item.content, { tokens, mode, width: fit.width, phoneWidth: socialPhoneWidth(fit, phoneWidth), nested: true })}</div>`)
 }
 
 // An MJML padding attribute's four sides in pixels, as CSS reads one to four values; null when it isn't all pixels.

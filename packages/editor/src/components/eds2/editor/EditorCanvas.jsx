@@ -919,6 +919,9 @@ export default function EditorCanvas(props) {
         // A section redrawn just now binds its words in a moment, and asks for them then (once for all of them).
         if (!binding.pending) syncWords()
         selectModel()
+        if (rendered && projection.status === 'ready' && !current.readOnly && current.html && frameDoc?.body) {
+          current.onPreviewReady?.()
+        }
         setError(projection.error); setWaiting(projection.status === 'pending')
         setUnpainted(projection.status === 'pending' && current.blocks.some(block => !locals.get(block.id) && !projection.map.get(block.id)))
         measure()

@@ -1,8 +1,8 @@
-import { r as t, s as c } from "./chunks/render-DfxT4IuU.js";
+import { r as t, s as c } from "./chunks/render-D5R-owZ_.js";
 import { createDesignSystem as m } from "./design-system.js";
-import { c as n } from "./chunks/preview-Chzc9nrW.js";
-import { D as B, r as d } from "./chunks/preview-Chzc9nrW.js";
-import { a as D, c as x, b as E, d as h, e as w, i as O, m as j, f as y, n as M, g as b, r as g, s as F, h as I } from "./chunks/editing-kBjycRGI.js";
+import { c as n } from "./chunks/preview-yFiRvsIg.js";
+import { D as B, r as d } from "./chunks/preview-yFiRvsIg.js";
+import { a as D, c as x, b as E, d as h, e as w, i as O, m as j, f as y, n as M, g as b, r as g, s as F, h as I } from "./chunks/editing-Ct-yUqiT.js";
 async function f(e, o, { mode: r = "export", ...a } = {}) {
   const s = typeof e?.resolve == "function" ? e : m(e);
   return t(s, n(o), { mjml2html: c, mode: r, ...a });

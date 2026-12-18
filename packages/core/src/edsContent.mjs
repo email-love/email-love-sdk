@@ -337,12 +337,20 @@ export const itemPadding = ({ left, right }) => left === right ? `12px ${left}px
 export const PLACEHOLDER_COLORS = 'background-color:light-dark(#f8fafc,#27272a);color:light-dark(#64748b,#a1a1aa);'
 
 /**
+ * The size of a picture as wide as its column, for the one mail app that needs it: Outlook on Windows ignores a width in
+ * percent and draws the picture at its own size, pushing its column and the email wider. Every other app follows the
+ * picture's CSS. A row's own pictures have the same two attributes from MJML, and height="auto" is what lets an export give
+ * a GIF its height (backend/services/emailExport/gifHeights.js). Nothing when the room it has isn't known.
+ */
+export const pictureSize = width => Number.isFinite(width) && width >= 1 ? ` width="${Math.floor(width)}" height="auto"` : ''
+
+/**
  * Safe HTML only; missing sources become preview placeholders and never synthetic images in export.
  * width: how many pixels across the content has on a desktop (shared/edsLayoutStyle.mjs itemContentWidth), when the
- * caller knows it. Only a Social block's icons use it, to wrap in a column too narrow for one line of them; the caller
- * draws the block's padding, so it passes the width socialFit leaves.
+ * caller knows it. A Social block's icons use it, to wrap in a column too narrow for one line of them; the caller
+ * draws the block's padding, so it passes the width socialFit leaves. A picture as wide as its column has it for Outlook.
  * phoneWidth: the same on a phone, where columns that stay side by side are narrower. Icons that don't fit it wrap too.
- * nested: the block is an item of a nested section. Only a Social block uses it, to keep what follows below its icons.
+ * nested: the block is an item of a nested section. Only a Social block uses it, to keep what follows below icons on the left.
  */
 export function renderContentHTML(kind, content, { tokens = {}, mode = 'preview', renderItem, path, width, phoneWidth, nested = false } = {}) {
   const { value: c } = normalizeContent(kind, content)
@@ -365,10 +373,11 @@ export function renderContentHTML(kind, content, { tokens = {}, mode = 'preview'
     const perLine = socialIconsPerLine(c, width), each = c.size + around * 2
     const onPhone = Number.isFinite(phoneWidth) ? Math.floor(phoneWidth / each) : icons.length
     if (perLine >= icons.length && onPhone >= icons.length) {
-      if (!nested || c.align === 'center') return row({ icons, align: c.align })
+      if (c.align === 'center' || (c.align === 'left' && !nested)) return row({ icons, align: c.align })
       // align="left" or "right" makes the icons' table float. The cell MJML gives a row's own block holds it, but a nested
-      // item's box doesn't: what follows starts beside the icons, and the space under them goes. So the block has a cell
-      // of its own here, and its align is what Outlook on Windows reads. On the right the icons still float, inside that
+      // item's box doesn't: what follows starts beside the icons, and the space under them goes. And Outlook on a Mac, an
+      // iPhone and Android ignores a table's align="right": it draws the icons on the left. So here the block has a cell
+      // of its own, and its align is what Outlook on Windows reads. On the right the icons still float, inside that
       // cell: in a column too narrow for them on a phone they run out to the left as before, and don't widen the email.
       return `<table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="width:100%;table-layout:fixed;"><tr><td align="${c.align}">${row({ icons, style: c.align === 'right' ? 'float:right;text-align:left;' : '' })}</td></tr></table>`
     }
@@ -392,7 +401,7 @@ export function renderContentHTML(kind, content, { tokens = {}, mode = 'preview'
   if (kind === 'carousel') {
     const shown = (c.images || []).filter(image => isSafeContentURL(image.src, true))
     if (!shown.length) return placeholder('Add carousel images')
-    return `<img src="${escape(shown[0].src)}" alt="${escape(shown[0].alt)}" style="display:block;width:100%;max-width:100%;height:auto;border:0;"><div style="padding-top:8px;text-align:center;font-size:12px;line-height:16px;color:#64748b;">1 of ${shown.length}</div>`
+    return `<img src="${escape(shown[0].src)}" alt="${escape(shown[0].alt)}"${pictureSize(width)} style="display:block;width:100%;max-width:100%;height:auto;border:0;"><div style="padding-top:8px;text-align:center;font-size:12px;line-height:16px;color:#64748b;">1 of ${shown.length}</div>`
   }
   if (kind === 'accordion') {
     if (!c.rows?.length) return placeholder('Add accordion rows')
@@ -407,7 +416,7 @@ export function renderContentHTML(kind, content, { tokens = {}, mode = 'preview'
   if (kind === 'zembula') {
     const source = mode === 'preview' && c.previewSrc ? c.previewSrc : c.src
     if (!isSafeContentURL(source, true) || (mode === 'preview' && MERGE.test(source))) return placeholder('Add a Zembula dynamic image')
-    const img = `<img src="${escape(source)}" alt="${escape(c.alt)}" style="display:block;width:100%;max-width:100%;height:auto;border:0;">`
+    const img = `<img src="${escape(source)}" alt="${escape(c.alt)}"${pictureSize(width)} style="display:block;width:100%;max-width:100%;height:auto;border:0;">`
     return isSafeContentURL(c.href) ? `<a href="${escape(c.href)}">${img}</a>` : img
   }
   if (kind === 'timer') return renderTimer(c, { tokens, mode, width, placeholder })

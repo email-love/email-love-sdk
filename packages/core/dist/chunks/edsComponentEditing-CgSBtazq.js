@@ -1,4 +1,4 @@
-import { a5 as q, C as X, E as Q, z as ee, F as ae } from "./edsContent-MJpWfzkq.js";
+import { a6 as q, C as X, E as Q, z as ee, F as ae } from "./edsContent-DBBkcMBS.js";
 const U = {
   klaviyo: { label: "Klaviyo", language: "Django", example: "{{ first_name|default:'there' }}" },
   mailchimp: { label: "Mailchimp", language: "Merge tags", example: "*|FNAME|*" },

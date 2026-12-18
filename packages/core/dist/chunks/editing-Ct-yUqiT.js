@@ -1,5 +1,5 @@
-import { c as D, a as K, b as L, l as $ } from "./edsComponentEditing-C8qzHkyw.js";
-import { n as z } from "./edsContent-MJpWfzkq.js";
+import { c as D, a as K, b as L, l as $ } from "./edsComponentEditing-CgSBtazq.js";
+import { n as z } from "./edsContent-DBBkcMBS.js";
 const N = 50, q = 256 * 1024, O = { spaceAbove: K, padding: D }, F = /* @__PURE__ */ new Set(["id", "component", "version", "fields", "showWhen", ...Object.keys(O)]), A = (e, t) => JSON.stringify(e) === JSON.stringify(t), B = (e) => Array.isArray(e) ? e.map(B) : e !== null && typeof e == "object" ? Object.fromEntries(Object.keys(e).sort().map((t) => [t, B(e[t])])) : e, Y = (e, t) => A(B(e ?? null), B(t ?? null)), E = (e, t) => !O[e](t).error, P = /^[a-zA-Z_]\w{0,80}$/, x = (e) => typeof e == "string" && P.test(e) && !["__proto__", "prototype", "constructor"].includes(e);
 function te(e, t, { savedName: r, draftName: o } = {}) {
   if (!e || !t) return null;
