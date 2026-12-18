@@ -522,7 +522,6 @@ export function emailConditionCode(blocks, esp, { tags = [] } = {}) {
   if (!saved.length) return null
   const code = {}
   const warnings = []
-  const warned = new Set()
   let run = []
   const flush = () => {
     if (!run.length) return
@@ -530,14 +529,16 @@ export function emailConditionCode(blocks, esp, { tags = [] } = {}) {
     const result = conditionCode(condition, esp, { tags })
     if (!result.ok) {
       const name = String(condition?.label || 'A condition')
-      if (!warned.has(name)) {
-        warned.add(name)
-        const fallback = conditionVersions(condition).find(v => v.isDefault)
-        warnings.push({ field: 'showWhen', code: 'CONDITION_NOT_RUN', message: `${name}: ${result.reason} ${fallback ? `Only “${fallback.label}” goes out.` : 'Those sections don’t go out.'}` })
-      }
+      const versions = conditionVersions(condition)
+      const omitted = []
+      let fallback
       for (const block of run) {
-        code[block.id] = conditionVersions(condition).find(v => v.key === block.showWhen.saved.branch)?.isDefault ? { before: '', after: '' } : { omit: true }
+        const branch = versions.find(v => v.key === block.showWhen.saved.branch)
+        if (branch?.isDefault) fallback = branch
+        else omitted.push({ id: block.id, label: branch?.label || block.showWhen.saved.branch })
+        code[block.id] = branch?.isDefault ? { before: '', after: '' } : { omit: true }
       }
+      warnings.push({ field: 'showWhen', code: 'CONDITION_NOT_RUN', omitted, message: `${name}: ${result.reason} ${fallback ? `Only “${fallback.label}” goes out.` : 'Those sections don’t go out.'}` })
     } else {
       const parts = runCode(result.pieces, run.map(block => block.showWhen.saved.branch))
       run.forEach((block, index) => {

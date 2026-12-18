@@ -39,6 +39,26 @@ const mjmlParserPkg = requireFromCore('mjml-parser-xml')
 const parseXML = mjmlParserPkg.default || mjmlParserPkg
 const mjmlComponents = mjmlCorePkg.components || mjmlCorePkg.default?.components || {}
 
+// Words that still read as HTML once decoded: a tag, or an entity. Source copy never shows either on purpose; it gets
+// there when an alt written as HTML becomes live words (Macy's "$29.99 &amp; under: contemporary<br />bikini seperates",
+// Penguin Random House's alt holding a whole <a href> link, staging 7 Dec 2026).
+const MARKUP = /<\/?[a-z][a-z0-9-]*(?:\s[^<>]*)?\/?>|&(?:#\d{1,7}|#x[0-9a-f]{1,6}|[a-z][a-z0-9]{1,31});/i
+/**
+ * A plain-text field's words with no HTML left in them: a line break is a space, other tags are dropped and entities
+ * are decoded, as often as the words were escaped. The editor and the render escape a `text` field, so markup left in
+ * one shows to readers as "&amp;<br />". Words with no markup come back as they were.
+ */
+export function plainFieldText(text) {
+  let out = String(text ?? '')
+  if (!MARKUP.test(out)) return out
+  for (let i = 0; i < 3 && MARKUP.test(out); i++) {
+    const next = DomUtils.textContent(parseDocument(out.replace(/<br\s*\/?>/gi, ' '), { decodeEntities: true }))
+    if (next === out) break
+    out = next
+  }
+  return out.replace(/[^\S\n]+/g, ' ').replace(/ *\n */g, '\n').trim()
+}
+
 // Tags whose content is raw HTML, not child elements
 const ENDING_TAGS = new Set([
   'mj-text', 'mj-button', 'mj-raw', 'mj-table', 'mj-navbar-link', 'mj-social-element',
@@ -439,14 +459,14 @@ function makeFields(mod, { isFirst, isLast, preserveSourceContent = false, asDes
       const rich = /<(a|b|strong|i|em|u|s|strike|span|br|sup|sub|ul|ol|li)\b/i.test(html)
       const k = key(isHeading ? 'headline' : 'text')
       const plain = html.replace(/<[^>]+>/g, '')
-      const def = rich ? sanitizeRichText(preserveSourceContent ? spanFormatting(html) : html).html : MERGE.test(html) && !preserveSourceContent ? html : DomUtils.textContent(parseDocument(html)).trim()
+      const def = rich ? sanitizeRichText(preserveSourceContent ? spanFormatting(html) : html).html : MERGE.test(html) && !preserveSourceContent ? html : plainFieldText(DomUtils.textContent(parseDocument(html)).trim())
       fields.push({
         key: k,
         group: `col${counts.columns}`,
         type: rich ? 'rich_text' : 'text',
         label: k.replace(/_/g, ' ').replace(/^\w/, (c) => c.toUpperCase()),
         required: isHeading,
-        max_length: Math.max(40, Math.ceil(plain.length * 2)),
+        max_length_enforced: false, max_length: Math.max(40, Math.ceil(plain.length * 2)),
         default: def,
       })
       node.content = rich ? `{{{${k}}}}` : `{{${k}}}`
@@ -456,7 +476,8 @@ function makeFields(mod, { isFirst, isLast, preserveSourceContent = false, asDes
       counts.images++
       const width = px(a.width) || 600
       const k = key(isFirst && width <= 260 && counts.images === 1 ? 'logo' : 'image')
-      const alt = plainAttr(a.alt)
+      // An alt written as HTML (an ESP's headline markup in it) is its words: screen readers would read the tags out.
+      const alt = plainFieldText(plainAttr(a.alt))
       fields.push({
         key: k,
         group: `col${counts.columns}`,
@@ -474,10 +495,10 @@ function makeFields(mod, { isFirst, isLast, preserveSourceContent = false, asDes
       }
     } else if (node.tagName === 'mj-button') {
       const k = key('button')
-      const label = DomUtils.textContent(parseDocument(unwrapText(node.content))).trim() || (preserveSourceContent ? '' : 'Find out more')
+      const label = plainFieldText(DomUtils.textContent(parseDocument(unwrapText(node.content))).trim()) || (preserveSourceContent ? '' : 'Find out more')
       const written = unsubscribeButtonHref(label, a.href)
       const href = isValidLink(written) ? written : preserveSourceContent ? '' : 'https://example.com'
-      fields.push({ key: `${k}_label`, group: `col${counts.columns}`, type: 'text', label: 'Button text', max_length: preserveSourceContent ? Math.max(40,label.length*2) : 40, default: label })
+      fields.push({ key: `${k}_label`, group: `col${counts.columns}`, type: 'text', label: 'Button text', max_length_enforced: false, max_length: preserveSourceContent ? Math.max(40,label.length*2) : 40, default: label })
       fields.push({ key: `${k}_url`, group: `col${counts.columns}`, type: 'link', label: 'Button link', ...(preserveSourceContent && !href ? {} : {required_if:`${k}_label`}), default: href })
       node.content = `{{${k}_label}}`
       a.href = `{{${k}_url}}`

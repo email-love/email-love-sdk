@@ -2,7 +2,8 @@ import { WEB_SAFE_FAMILIES, fontStack, isEmailFont, isWebSafeFont } from './edsF
 import { isSafeContentURL } from './edsContent.mjs'
 import { BUTTON_STYLE_KEY, buttonBorder, buttonStyleOf, outlineWidth, readableButton } from './edsButtonStyles.mjs'
 import { isColourReference, resolveColour } from './edsDynamicBranding.mjs'
-import { IMAGE_WIDTH, textBoxCSS } from './edsLayoutOperations.mjs'
+import { IMAGE_WIDTH, STYLED_KINDS, textBoxCSS } from './edsLayoutOperations.mjs'
+import { readComponentMobile, writeComponentMobile } from './edsComponentMobile.mjs'
 
 // Web-safe families; any Google font is allowed too, always rendered with a web-safe fallback stack.
 export const LAYOUT_FONT_FAMILIES = WEB_SAFE_FAMILIES
@@ -25,7 +26,7 @@ const TEXT_STYLE_NAME = /^[a-z][a-z0-9_]{0,23}$/
 
 // Phone overrides on a text or button: only what differs from desktop.
 export const PHONE_TEXT_KEYS = ['fontSize', 'lineHeight', 'textAlign', ...PADDING_KEYS]
-const VISIBILITY = { desktop: 'mh', phone: 'dh dhi' }
+export const VISIBILITY = { desktop: 'mh', phone: 'dh dhi' }
 function validPhone(value) {
   if (!value || typeof value !== 'object' || Array.isArray(value) || !Object.keys(value).length) return false
   return Object.entries(value).every(([key, candidate]) => PHONE_TEXT_KEYS.includes(key) && validValue(key, candidate))
@@ -74,11 +75,15 @@ export function normalizeLayoutTextStyle(value) {
   return { value: out, errors }
 }
 
+const phonePadding = phone => PADDING_KEYS.filter(key => phone[key] !== undefined).map(key => `padding-${key.slice(7).toLowerCase()}:${phone[key]}px !important;`).join('')
+const phoneType = phone => [phone.fontSize !== undefined && `font-size:${phone.fontSize}px !important;`, phone.lineHeight !== undefined && `line-height:${phone.lineHeight} !important;`].filter(Boolean).join('')
+// Where a button's table sits across its box.
+const phoneSides = align => `margin-left:${align === 'left' ? '0' : 'auto'} !important;margin-right:${align === 'right' ? '0' : 'auto'} !important;`
+
 /** The phone media-query CSS for one text or button item, by its own class. */
 export function itemPhoneRules(cls, phone, tag) {
   if (!phone) return ''
-  const pad = PADDING_KEYS.filter(key => phone[key] !== undefined).map(key => `padding-${key.slice(7).toLowerCase()}:${phone[key]}px !important;`).join('')
-  const type = [phone.fontSize !== undefined && `font-size:${phone.fontSize}px !important;`, phone.lineHeight !== undefined && `line-height:${phone.lineHeight} !important;`].filter(Boolean).join('')
+  const pad = phonePadding(phone), type = phoneType(phone)
   const rules = []
   if (tag === 'mj-text') {
     if (pad) rules.push(`td.${cls}{${pad}}`)
@@ -88,10 +93,39 @@ export function itemPhoneRules(cls, phone, tag) {
     // A button's padding is the space around it; alignment moves the button itself.
     const align = phone.textAlign && phone.textAlign !== 'justify' ? phone.textAlign : null
     if (pad || align) rules.push(`td.${cls}{${pad}${align ? `text-align:${align} !important;` : ''}}`)
-    if (align) rules.push(`td.${cls}>table{margin-left:${align === 'left' ? '0' : 'auto'} !important;margin-right:${align === 'right' ? '0' : 'auto'} !important;}`)
+    if (align) rules.push(`td.${cls}>table{${phoneSides(align)}}`)
     if (type) rules.push(`td.${cls} a,td.${cls} p{${type}}`)
   }
   return rules.join('')
+}
+
+// An item in a nested section is HTML inside the section's one mj-text, so it can't take a class from MJML. Its phone
+// settings go on its own box as the classes a component's layers have (edsComponentMobile.mjs), and applyNestedPhone turns
+// them into phone CSS. A section saved as a component keeps them in its HTML, so it looks the same on phones.
+const NESTED_BUTTON = 'eds-nested-button'
+/** The classes an item in a nested section has for its phone settings. style: its text_style. */
+export function nestedPhoneClasses(kind, style) {
+  if (!style.phone) return ''
+  if (kind !== 'button') return writeComponentMobile('', 'mj-text', style.phone)
+  // Its alignment always, so its rules put the button on one side or the other on phones.
+  const textAlign = [style.phone.textAlign, style.textAlign].find(align => ['left', 'center', 'right'].includes(align)) || 'left'
+  return `${NESTED_BUTTON} ${writeComponentMobile('', 'mj-button', { ...style.phone, textAlign })}`
+}
+/** Those classes as one class an item and its rules, in the email's phone CSS. With nowhere to put the CSS they stay as they are. */
+export function applyNestedPhone(mjml, phone) {
+  if (!phone || !mjml.includes('eds-mobile-')) return mjml
+  let count = 0
+  return mjml.replace(/(<div\b[^>]*?\sclass=")([^"]*)"/g, (full, open, value) => {
+    const classes = value.split(/\s+/), button = classes.includes(NESTED_BUTTON)
+    const { showOn, buttonWidth, ...style } = readComponentMobile(value, button ? 'mj-button' : 'mj-text')
+    if (!Object.keys(style).length) return full
+    const cls = `eds-ph-${String(phone.id).replace(/[^\w-]/g, '')}-n${++count}`
+    const type = phoneType(style)
+    phone.rules.push(`div.${cls}{${phonePadding(style)}${type}${style.textAlign ? `text-align:${style.textAlign} !important;` : ''}}`)
+    // The button is the table in its cell. In a section saved as a component before it had one, it's the box's own, and floats.
+    if (button) phone.rules.push(`div.${cls}>table,div.${cls} td>table{float:none !important;${phoneSides(style.textAlign)}}${type ? `div.${cls} a{${type}}` : ''}`)
+    return `${open}${[cls, ...classes.filter(name => name !== NESTED_BUTTON && !name.startsWith('eds-mobile-'))].join(' ')}"`
+  })
 }
 
 const MJML_ATTRS = { fontFamily: 'font-family', fontSize: 'font-size', color: 'color', fontWeight: 'font-weight', fontStyle: 'font-style', textDecoration: 'text-decoration', textTransform: 'text-transform', textAlign: 'align', lineHeight: 'line-height', letterSpacing: 'letter-spacing' }
@@ -239,9 +273,9 @@ function styleTags(mjml, columns, values, phone = null, designTokens = null) {
   const targets = new Map()
   columns.forEach((column, columnIndex) => {
     for (const [index, item] of (values[column.key] || []).entries()) {
-      if (!['text', 'button', 'image'].includes(item.kind)) continue
+      if (!STYLED_KINDS.includes(item.kind)) continue
       const style = normalizeLayoutTextStyle(item.text_style).value
-      if (Object.keys(style).length) targets.set(`eds-layout-item-${columnIndex + 1}-${index}`, { style, tag: { text: 'mj-text', button: 'mj-button', image: 'mj-image' }[item.kind], key: `${columnIndex + 1}-${index}` })
+      if (Object.keys(style).length) targets.set(`eds-layout-item-${columnIndex + 1}-${index}`, { style, tag: { text: 'mj-text', button: 'mj-button', image: 'mj-image', timer: 'mj-text', poll: 'mj-text', nps: 'mj-text', rating: 'mj-text' }[item.kind], key: `${columnIndex + 1}-${index}` })
     }
   })
   return mjml.replace(/<(mj-text|mj-button|mj-image)\b([^>]*?)(\s*\/?)>/g, (full, tag, attributes, end) => {

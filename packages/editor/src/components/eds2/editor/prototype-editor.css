@@ -233,6 +233,11 @@
 .eds-fields-scroll>*+* {
   margin-top:18px
 }
+/* The hidden file field of an Upload button stays inside its button. Placed against the whole editor it sat below the window
+   for an Upload low in the panel, and landing on it pushed the editor up. */
+.eds-prototype-workspace label:has(> input.sr-only[type=file]) {
+  position:relative
+}
 .eds-fields-scroll label,.eds-fields-scroll .text-small {
   font-size:14px
 }
@@ -281,6 +286,9 @@
   .eds-prototype-canvas { flex:none; height:60dvh; min-height:0; }
   .eds-prototype-inspector,.eds-proposal-workspace .eds-prototype-inspector { width:100%; flex:none; height:65dvh; border-top:1px solid var(--editor-line); border-left:0; }
   .eds-prototype-library { width:100%; flex:none; height:45dvh; min-height:340px; border-bottom:1px solid var(--editor-line); border-right:0; }
+  /* Keep the editable canvas in view on the first draft. Other tabs need their full panel. */
+  [data-first-draft-list] > .eds-prototype-library { height:182px; min-height:0; }
+  [data-first-draft-list] > .eds-prototype-library > .cc-rail { overflow-y:auto; }
 }
 .eds-basics-notice { border:1px solid #dbeafe; border-radius:8px; background:#f8fbff; padding:10px; margin-bottom:14px; font-size:12px; line-height:1.5; color:#52525b; }
 .eds-basics-notice { display:flex; flex-direction:column; gap:2px; }

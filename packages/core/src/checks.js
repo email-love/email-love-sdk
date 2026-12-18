@@ -27,6 +27,7 @@
  */
 
 import { emptyParts, partsOff } from './edsOptionalParts.mjs'
+import { IN_EMAIL_CLASS } from './answerInEmail.mjs'
 import { gmailClip, sizeMessage } from './edsEmailWeight.mjs'
 import { isFormattedText } from './edsRichTextFields.mjs'
 import { isPlaceholderImage, placeholderLabel } from './edsPlaceholderImages.mjs'
@@ -37,6 +38,10 @@ import { NEW_IN, linkFits, linkTarget, linkTargets } from './linkTargets.js'
 import { componentKinds } from './componentKinds.js'
 import { headingSize } from './render.js'
 import { utf8ByteLength } from './edsBytes.mjs'
+import { phoneOnlyChanges } from './phoneChanges.js'
+import { timerEnd, timersIn } from './edsTimer.mjs'
+import { imageChangeAt, imageChangesIn } from './edsImageChange.mjs'
+import { eventTimes, readEventAddress } from './edsCalendar.mjs'
 
 const STARTER_TEXT = /lorem ipsum|add your cta|your headline here|placeholder/i
 const PLACEHOLDER_LINK = /^(https?:\/\/(www\.)?example\.(com|org)(\/|$)|#$|https?:\/\/$)/i
@@ -84,7 +89,7 @@ function mentioned(date, words) {
   return new RegExp(`\\b${MONTHS[month]}[a-z]*\\.?\\s+0?${Number(day)}(?:st|nd|rd|th)?\\b`).test(text) || new RegExp(`(?<![\\d/])0?${month + 1}\\/0?${Number(day)}(?![\\d])`).test(text)
 }
 
-export function emailChecks({ document, blocks = [], errors = [], warnings = [], exportHtml = null, knownProducts = 0, siteFacts = null }) {
+export function emailChecks({ document, blocks = [], errors = [], warnings = [], exportHtml = null, knownProducts = 0, siteFacts = null, esp = document?.esp, now = Date.now() }) {
   const out = []
   const add = (level, check, message, block = null, field = null) => out.push({ level, check, message, block, field })
 
@@ -159,26 +164,33 @@ export function emailChecks({ document, blocks = [], errors = [], warnings = [],
     }
   }
 
-  // Phone-only changes live in the head's mobile CSS. Editors that strip head CSS lose them.
-  let phoneChanges = 0
-  for (const b of blocks) {
-    const responsive = b.values?.responsive_style
-    if (responsive?.phone || responsive?.showOn) phoneChanges++
-    phoneChanges += Object.values(responsive?.fields || {}).filter(setting => setting.phone || setting.showOn).length
-    const style = b.values?.layout_style
-    if (style && (style.phone || style.showOn)) phoneChanges++
-    for (const value of Object.values(b.values || {})) if (Array.isArray(value)) phoneChanges += value.filter((item) => item?.text_style && (item.text_style.phone || item.text_style.showOn)).length
-  }
-  if (phoneChanges) add('info', 'phone', `${phoneChanges} phone-only ${plural(phoneChanges, 'change uses', 'changes use')} mobile CSS in the email's head. Some ESP editors remove head CSS (Customer.io's Design Studio does), so check a test send on a phone.`)
+  // Phone-only changes live in the head's mobile CSS. Editors that strip head CSS lose them. Customer.io's HTML keeps it; its
+  // editable components don't, which the push dialog says when that format is chosen (EspPushDialog.jsx).
+  const phoneChanges = esp === 'customerio' ? 0 : phoneOnlyChanges(blocks)
+  if (phoneChanges) add('info', 'phone', `${phoneChanges} phone-only ${plural(phoneChanges, 'change uses', 'changes use')} mobile CSS in the email's head. Some ESP editors remove head CSS, so check a test send on a phone.`)
 
   // A carousel or accordion needs mail apps that act on CSS. Elsewhere it stays still, and what shows is still sound. Worth seeing, not worth stopping.
-  const holding = kind => blocks.find((b) => Object.values(b.values || {}).filter(Array.isArray).flat().some((item) => item?.kind === kind))
-  const interactive = (kind, marked, message) => {
-    const block = holding(kind)
-    if (block || marked.test(exportHtml || '')) out.push({ level: 'warning', check: 'interactive', message, block: block?.id ?? null, field: null, mode: 'warn' })
+  // With its Gmail and Yahoo switch on (answerInEmail.mjs) it works there too, once the sender is approved.
+  const itemsIn = (b, kind) => Object.values(b.values || {}).filter(Array.isArray).flat().filter((item) => item?.kind === kind)
+  const interactive = (kind, marked, what) => {
+    const still = blocks.find((b) => itemsIn(b, kind).some((item) => item.content?.inEmail !== true)), block = still || blocks.find((b) => itemsIn(b, kind).length)
+    if (!block && !marked.test(exportHtml || '')) return
+    const switched = block ? !still : String(exportHtml).includes(IN_EMAIL_CLASS)
+    out.push({ level: 'warning', check: 'interactive', message: switched ? `Outlook shows ${what}. Gmail does too until you’re approved.` : `Gmail and Outlook show ${what}.`, block: block?.id ?? null, field: null, mode: 'warn' })
   }
-  interactive('carousel', /class="[^"]*\bmj-carousel\b/, 'Gmail and Outlook show this carousel’s first image, with no arrows.')
-  interactive('accordion', /class="[^"]*\bmj-accordion\b/, 'Gmail and Outlook show every row of this accordion open.')
+  interactive('carousel', /class="[^"]*\bmj-carousel\b/, 'this carousel’s first image, with no arrows')
+  interactive('accordion', /class="[^"]*\bmj-accordion\b/, 'every row of this accordion open')
+
+  // A timer whose date has gone by goes out already at zero, or as what it shows when it ends.
+  for (const b of blocks) if (timersIn(b.values).some(timer => { const end = timerEnd(timer); return end !== null && end <= now })) out.push({ level: 'warning', check: 'timer', message: 'This timer has already ended. Set a later date, or it goes out finished.', block: b.id, field: null, mode: 'warn' })
+  // An image whose date has gone by goes out as its new image, and the first one is never seen.
+  for (const { block, path, change } of imageChangesIn(blocks)) { const at = imageChangeAt(change); if (at !== null && at <= now) out.push({ level: 'warning', check: 'image_change', message: 'This image’s date has passed, so it goes out as the new image. Set a later date to show the first one.', block, field: path, mode: 'warn' }) }
+
+  // A button whose calendar event is over opens a page that only says so.
+  for (const b of blocks) visit(b.component, b.values, (f, v, path) => {
+    const times = f.type === 'link' ? eventTimes(readEventAddress(v)?.event) : null
+    if (times && times.end <= now) out.push({ level: 'warning', check: 'calendar_event', message: 'This button’s calendar event is over. Set a later date, or its page says the event has ended.', block: b.id, field: path, mode: 'warn' })
+  })
 
   out.push(...draftChecks({ document, blocks, knownProducts, siteFacts }))
 

@@ -96,6 +96,43 @@ const PLACEHOLDER_PATH = /\/eds2-assets\/ueds\/images\/(?:placeholders\/checker-
 /** Whether a picture's address is one of the Builder's placeholders, to be replaced before the email goes out. */
 export const isPlaceholderImage = src => typeof src === 'string' && src.length < 2048 && PLACEHOLDER_PATH.test(src.trim())
 
+// The starter's older placeholders, at the size each file is drawn: a grey picture of hills, a grey square, a grey avatar.
+const OLDER_PLACEHOLDERS = { 'hero-placeholder': [600, 400], 'hero-placeholder-dark': [600, 400], 'product-placeholder': [280, 280], 'avatar-placeholder': [128, 128] }
+const OLDER_PATH = /^(.*\/eds2-assets\/ueds\/images\/)(?:((?:hero|product|avatar)-placeholder(?:-dark)?)|placeholder-(\d{2,4})x(\d{2,4}))\.png(?:[?#][^\s]*)?$/i
+
+/**
+ * A placeholder's own proportions, { width, height }: a checkerboard's from its file name (checker-600x400), an older one's
+ * as its file is drawn (the grey hills are 600×400). null for anything that isn't a Builder placeholder. The AI picture that
+ * replaces one is made in these proportions, so it takes the same space in the email.
+ */
+export function placeholderDimensions(src) {
+  if (!isPlaceholderImage(src)) return null
+  const value = String(src).trim()
+  const checker = /\/checker-(\d{2,4})x(\d{2,4})(?:--[A-Za-z0-9_-]*)?\.png(?:[?#]|$)/.exec(value)
+  if (checker) return { width: Number(checker[1]), height: Number(checker[2]) }
+  const older = OLDER_PATH.exec(value)
+  if (!older) return null
+  const [width, height] = older[2] ? OLDER_PLACEHOLDERS[older[2].toLowerCase()] || [] : [Number(older[3]), Number(older[4])]
+  return width > 0 && height > 0 ? { width, height } : null
+}
+
+/**
+ * An older placeholder as the checkerboard of its shape, on the same address: the grey hills (600×400) become
+ * checker-600x400.png, which fills its space edge to edge and shows the size to ask for ("1200 × 800"). On a white email
+ * the pale hills read as a small picture with space around it, so a photo put there looked bigger, though it filled the same space.
+ * Anything else, a checkerboard included, as it is. Its #fragment stays: the editor finds the picture you click by its
+ * #eds-img-<n> mark there. shownPlaceholder then sets the checkerboard's version in the query.
+ */
+export function currentPlaceholder(src) {
+  const value = typeof src === 'string' && src.length < 2048 ? src.trim() : ''
+  const older = value ? OLDER_PATH.exec(value) : null
+  const size = older && placeholderDimensions(src)
+  if (!size) return src
+  const { shown, down, across } = shapeOf(size)
+  const fragment = /#[^\s]*$/.exec(value)?.[0] || ''
+  return `${older[1]}placeholders/${placeholderFile(shown, Math.round(shown * down / across))}${fragment}`
+}
+
 /**
  * The size a placeholder shows, to ask for: the label's own ("…, 1104×1104"), else twice the size its checkerboard shows
  * at (checker-600x400 → 1200 × 800). parts: placeholderParts's { file, label }. → "1104 × 1104", or '' for neither.

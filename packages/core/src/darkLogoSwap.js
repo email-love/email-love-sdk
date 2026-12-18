@@ -63,21 +63,31 @@ const withClass = (tag, name) => /\scss-class="/.test(tag)
  * $tokens.logo.src or the logo's address; or, where the import marked the picture as the logo (eds-logo) or drew a plate
  * into it (eds-plated), the field's own picture, still unchanged. A picture someone changed to something else, or the
  * dark mode logo itself, is not. Shared with logoPlacement.js (the logo's position and link).
+ *
+ * A plate is drawn into every dark mark on a header's light band (logoPlate.js plateHeaderLogos), not only into its
+ * logo: a rating badge beside the logo gets one too. So a plate alone names the logo only when it is the one picture
+ * the header shows with a plate (or each one with a plate shows the same picture). Where the logo is named another way
+ * (its token, its address, eds-logo), the plated pictures beside it aren't the logo; where two plated pictures differ
+ * and nothing names either, neither is (9 Dec 2026: a header's rating badge became a second logo in dark mode, and
+ * would have taken the logo's link).
  */
 export function headerLogos(component, values, tokens) {
   if (!isHeader(component) || !component?.template) return []
   const logo = String(tokens?.logo?.src || '').trim()
   const template = String(component.template)
-  const out = []
+  const named = [], plated = []
   for (const f of (component.fields || []).filter(f => f.type === 'image')) {
     const tag = imageTag(template, f.key)
     if (!tag) continue
     const own = String(f.default?.src || '').trim()
     const shown = String((values?.[f.key] && typeof values[f.key] === 'object' ? values[f.key].src : null) ?? own).trim()
-    const marked = /\bcss-class="[^"]*\beds-(?:logo|plated)\b/.test(tag)
-    if (shown === '$tokens.logo.src' || (logo && shown === logo) || (marked && own && shown === own && !/logo_on_dark/.test(own))) out.push({ field: f, tag })
+    if (shown === '$tokens.logo.src' || (logo && shown === logo)) { named.push({ field: f, tag }); continue }
+    if (!own || shown !== own || /logo_on_dark/.test(own)) continue
+    if (/\bcss-class="[^"]*\beds-logo\b/.test(tag)) named.push({ field: f, tag })
+    else if (/\bcss-class="[^"]*\beds-plated\b/.test(tag)) plated.push({ field: f, tag, own })
   }
-  return out
+  if (named.length) return named
+  return new Set(plated.map(p => p.own)).size === 1 ? plated.map(({ field, tag }) => ({ field, tag })) : []
 }
 
 /** A header component with the design system's logo marked SWAP, when the design system has a dark mode logo. → component */

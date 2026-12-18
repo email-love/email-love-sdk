@@ -1,7 +1,7 @@
 import ComponentResponsivePanel from './ComponentResponsivePanel'
 import { declaresResponsiveStyle } from '../../../../../core/src/edsResponsiveStyle.mjs'
 import { useContext, useEffect, useRef, useState } from 'react'
-import { X, Lock, AlertTriangle, RefreshCw, Copy, Trash2, Code2, Type, Columns2, Rss, ImageIcon, RectangleHorizontal, List, CornerLeftUp, Braces } from 'lucide-react'
+import { X, Lock, AlertTriangle, RefreshCw, Copy, Trash2, Code2, Type, Columns2, Rss, ImageIcon, RectangleHorizontal, List, CornerLeftUp, Braces, Timer, ListChecks, Gauge, Star, GalleryHorizontal, ListCollapse } from 'lucide-react'
 import { ComponentIcon } from './componentIcon'
 import { EditorTools, FieldInput, LockedField } from './fields'
 import { groupKeys, parsePath, productPatch } from './parts'
@@ -129,7 +129,7 @@ export default function BlockInspector({ block, component, index, ds, valueOf, s
   ) : (
     <div key={`${block.id}-${f.key}`}>
       {/* In an email a component's list can gain or lose rows, but only the design system sets their order. */}
-      {<FieldInput field={{ ...f, label: colorPropertyLabel(component, f) }} value={valueOf(f)} tokens={ds.tokens} error={fieldError(f.key)} focusIndex={f.type === 'list' && focus?.key === f.key ? focusIndex : null} reorder={false} template={component?.template} onChange={onFieldChange(f)} />}
+      {<FieldInput field={{ ...f, label: colorPropertyLabel(component, f) }} value={valueOf(f)} tokens={ds.tokens} error={fieldError(f.key)} focusIndex={f.type === 'list' && focus?.key === f.key ? focusIndex : null} reorder={false} template={component?.template} buttonLink={element?.kind === 'button'} onChange={onFieldChange(f)} />}
       <VariantNote at={`${block.id}/${f.key}`} value={block.fields?.[f.key]} />
       {isTemplate && f.locked && (
         <p className="text-caption text-zinc-500 mt-1 flex items-center gap-1"><Lock className="w-3 h-3" /> Locked in emails made from this template: what you set here is what they send</p>
@@ -169,7 +169,7 @@ export default function BlockInspector({ block, component, index, ds, valueOf, s
       <div className="eds-fields-header">
         {/* The board's header: what is selected, and where it sits. */}
         <span className={`cc-head-icon${editableRow ? selectedItem ? ' is-item' : '' : element ? ' is-item' : ' is-component'}`} aria-hidden="true">
-          {editableRow ? selectedItem ? selectedItem.kind === 'html' ? <Code2 size={14} /> : selectedItem.kind === 'product_feed' ? <Rss size={14} /> : <Type size={14} /> : <Columns2 size={14} /> : KindIcon ? <KindIcon size={14} /> : <ComponentIcon size={13} />}
+          {editableRow ? selectedItem ? selectedItem.kind === 'html' ? <Code2 size={14} /> : selectedItem.kind === 'product_feed' ? <Rss size={14} /> : selectedItem.kind === 'timer' ? <Timer size={14} /> : selectedItem.kind === 'poll' ? <ListChecks size={14} /> : selectedItem.kind === 'carousel' ? <GalleryHorizontal size={14} /> : selectedItem.kind === 'accordion' ? <ListCollapse size={14} /> : selectedItem.kind === 'nps' ? <Gauge size={14} /> : selectedItem.kind === 'rating' ? <Star size={14} /> : <Type size={14} /> : <Columns2 size={14} /> : KindIcon ? <KindIcon size={14} /> : <ComponentIcon size={13} />}
         </span>
         <div className="flex-1 min-w-0">
           <h2 className="text-title text-zinc-900 truncate">{editableRow && !selectionTitle ? `Row · ${rowCount} ${rowCount === 1 ? 'column' : 'columns'}` : selectionTitle?.replace(/ properties$/, '') || element?.label || component?.name || `Missing module: ${block.component}`}</h2>

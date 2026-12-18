@@ -1,25 +1,14 @@
-import { useContext, useEffect, useState } from 'react'
+import { useContext, useState } from 'react'
 import { AlignCenter, AlignLeft, AlignRight, ArrowDown, ArrowUp, ChevronDown, ChevronRight, Image as ImageIcon, Link2, Plus, RotateCcw, Trash2, Upload } from 'lucide-react'
 import { ADVANCED_KINDS, SOCIAL_DEFAULT_NETWORKS, SOCIAL_NETWORKS, SOCIAL_STYLES, createAdvancedContent, normalizeContent, socialIconUrl, socialLink, NAVBAR_MAX_LINKS } from '../../../../../core/src/edsContent.mjs'
 import { EditorTools } from './fields'
 import { ColorInput } from '../ColorPicker'
 import { SpacingField } from '../../ui/SpacingInput'
+import CommitInput from './CommitInput'
 import ProductFeedSettings from './ProductFeedSettings'
-
-// URLs and code need to remain editable while the user is halfway through typing.
-// Commit on blur (or Enter), so validation never eats an incomplete value.
-function CommitInput({ value = '', onCommit, multiline = false, ...props }) {
-  const [draft, setDraft] = useState(value)
-  useEffect(() => { setDraft(value) }, [value])
-  const commit = () => {
-    if (draft === value) return
-    const normalized = onCommit(draft)
-    if (typeof normalized === 'string') setDraft(normalized)
-  }
-  const shared = { ...props, value: draft, onChange: event => setDraft(event.target.value), onBlur: commit,
-    onKeyDown: event => { if (!multiline && event.key === 'Enter') { event.preventDefault(); commit() } } }
-  return multiline ? <textarea {...shared} /> : <input type="text" {...shared} />
-}
+import TimerSettings from './TimerSettings'
+import { NpsSettings, PollSettings, RatingSettings } from './AnswerSettings'
+import { InEmailSwitch } from './InEmailAnswers'
 
 function Input({ label, children, hint }) {
   return <label className="eds-advanced-input"><span>{label}</span>{children}{hint && <small>{hint}</small>}</label>
@@ -123,7 +112,7 @@ function CarouselSettings({ content, onChange, structural }) {
   const images = content.images || []
   const setImage = (index, patch) => onChange({ ...content, images: images.map((image, i) => i === index ? { ...image, ...patch } : image) })
   return <>
-    <p className="eds-setting-hint">Moves in Apple Mail. Gmail and Outlook show the first image.</p>
+    <div className="eds-in-email-switch"><h3>Carousel</h3><InEmailSwitch kind="carousel" content={content} disabled={!structural} set={patch => onChange({ ...content, ...patch })} /></div>
     <div className="eds-advanced-list">{images.map((image, index) => <section className="eds-advanced-card" key={image.id || index} aria-label={`Image ${index + 1}`}>
       <div className="eds-advanced-card-title"><strong>Image {index + 1}</strong><div>
         <button type="button" aria-label={`Remove image ${index + 1}`} title="Remove" disabled={!structural || images.length < 2} onClick={() => onChange({ ...content, images: images.filter((_, i) => i !== index) })}><Trash2 size={14} /></button>
@@ -151,7 +140,7 @@ function AccordionSettings({ content, onChange, structural }) {
   const rows = content.rows || []
   const setRow = (index, patch) => onChange({ ...content, rows: rows.map((row, i) => i === index ? { ...row, ...patch } : row) })
   return <>
-    <p className="eds-setting-hint">Opens and closes in Apple Mail. Gmail and Outlook show every row open.</p>
+    <div className="eds-in-email-switch"><h3>Accordion</h3><InEmailSwitch kind="accordion" content={content} disabled={!structural} set={patch => onChange({ ...content, ...patch })} /></div>
     <div className="eds-advanced-list">{rows.map((row, index) => <section className="eds-advanced-card" key={row.id || index} aria-label={`Row ${index + 1}`}>
       <div className="eds-advanced-card-title"><strong>Row {index + 1}</strong><div>
         <button type="button" aria-label={`Remove row ${index + 1}`} title="Remove" disabled={!structural || rows.length < 2} onClick={() => onChange({ ...content, rows: rows.filter((_, i) => i !== index) })}><Trash2 size={14} /></button>
@@ -251,7 +240,7 @@ function HtmlSettings({ content, onChange, structural, disabled }) {
 
 /** Advanced payloads still go through the same canonical field update as other blocks. */
 // palette: the design system's colours (paletteSwatches), offered in the colour pickers; these colours are stored as hex.
-export default function AdvancedContentSettings({ item, onChange, onConfigure, structural, disabled = false, error, palette = [], productFeeds }) {
+export default function AdvancedContentSettings({ item, onChange, onConfigure, structural, disabled = false, error, palette = [], productFeeds, tokens }) {
   const { ZembulaPicker } = useContext(EditorTools).features || {}
   if (!ADVANCED_KINDS.includes(item.kind)) return null
   const content = item.content || createAdvancedContent(item.kind, undefined, { assetBase: typeof window === 'undefined' ? '' : window.location.origin })
@@ -264,6 +253,10 @@ export default function AdvancedContentSettings({ item, onChange, onConfigure, s
     {item.kind === 'navbar' && <NavbarSettings content={content} onChange={onChange} structural={structural} palette={palette} />}
     {item.kind === 'nested' && <NestedSettings content={content} onConfigure={onConfigure} structural={structural} />}
     {item.kind === 'html' && <HtmlSettings content={content} onChange={onChange} structural={structural} disabled={disabled} />}
+    {item.kind === 'timer' && <TimerSettings content={content} onChange={onChange} structural={structural} palette={palette} />}
+    {item.kind === 'poll' && <PollSettings content={content} onChange={onChange} structural={structural} palette={palette} tokens={tokens} />}
+    {item.kind === 'nps' && <NpsSettings content={content} onChange={onChange} structural={structural} palette={palette} tokens={tokens} />}
+    {item.kind === 'rating' && <RatingSettings content={content} onChange={onChange} structural={structural} palette={palette} tokens={tokens} />}
     {item.kind === 'zembula' && <>
       {ZembulaPicker && <ZembulaPicker disabled={disabled} onSelect={selection => onChange({ ...content, ...selection })} />}
       <Input label="Dynamic image URL"><CommitInput aria-label="Zembula dynamic image URL" value={content.src} placeholder="https://" onCommit={src => onChange({ ...content, src })} /></Input>

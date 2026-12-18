@@ -3,14 +3,20 @@ import { resolveColour } from '../../../../../core/src/edsDynamicBranding.mjs'
 import { layoutColumns, layoutTextCSS, textBoxCSS } from './layoutContent.js'
 import { sanitizeRowHTML } from './richText.js'
 import { blockAnnotationClass } from './canvasModules.js'
-import { ITEM_SIDE_PADDING, NESTED_SIDE_PADDING, isTransparent, itemContentWidth, layoutColumnInnerWidths, normalizeLayoutStyle } from './layoutStyle.js'
-import { ADVANCED_KINDS, itemPadding, renderContentHTML, socialFit } from '../../../../../core/src/edsContent.mjs'
+import { ITEM_SIDE_PADDING, NESTED_SIDE_PADDING, isTransparent, itemContentWidth, layoutColumnInnerWidths, normalizeLayoutStyle, phoneColumnInnerWidths } from './layoutStyle.js'
+import { ADVANCED_KINDS, SOCIAL_TIGHT_RULES, itemPadding, renderContentHTML, socialFit, socialPhoneWidth } from '../../../../../core/src/edsContent.mjs'
+import { groundTimers, timerRoom } from '../../../../../core/src/edsTimer.mjs'
 import { emptyColumnHTML, emptyImageHTML } from './canvasEmptyStates.js'
+import { currentPlaceholder, isPlaceholderImage, shownPlaceholder } from '../../../../../core/src/edsPlaceholderImages.mjs'
 
 const escape = value => String(value ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]))
 const color = (value, fallback) => /^#[\da-f]{3}(?:[\da-f]{3})?$/i.test(value || '') ? value : fallback
 const number = (value, fallback, max = 200) => Number.isFinite(Number(value)) && Number(value) >= 0 && Number(value) <= max ? Number(value) : fallback
 const font = value => /^[a-z\s,'"-]+$/i.test(value || '') ? escape(value) : 'Arial, sans-serif'
+// A Builder placeholder as the server shows it (packages/core render.js): an older one, such as the grey hills, as the
+// checkerboard of its shape, every one at its current version. Only on the canvas; what's saved stays as it is.
+const shownPicture = src => isPlaceholderImage(src) ? shownPlaceholder(currentPlaceholder(src)) : src
+const shownCarousel = content => Array.isArray(content?.images) ? { ...content, images: content.images.map(image => image && typeof image === 'object' ? { ...image, src: shownPicture(image.src) } : image) } : content
 const imageURL = value => /^https?:\/\//i.test(value || '') && !/[\u0000-\u0020]/.test(value) ? escape(value) : ''
 const MARKS = /[\u2062-\u2064\u200b-\u200d\u2060]/g
 const mark = (value, index, rich = false) => '\u2063' + index.toString(4).replace(/\d/g, d => ['\u200b', '\u200c', '\u200d', '\u2060'][Number(d)]) + '\u2064' + (rich ? sanitizeRowHTML : escape)(String(value ?? '').replace(MARKS, '')) + '\u2062'
@@ -19,13 +25,14 @@ const alignment = value => ({ top: 'flex-start', middle: 'center', bottom: 'flex
 
 export function localLayoutCSS(breakpoint = 480) {
   const width = Number.isFinite(Number(breakpoint)) && Number(breakpoint) >= 320 && Number(breakpoint) <= 1200 ? Number(breakpoint) : 480
-  return `@media (max-width:${width - 1}px) { .eds-local-row[data-stack-mobile="true"] { flex-direction:column; } .eds-local-row[data-stack-mobile="true"][data-reverse-mobile="true"] { flex-direction:column-reverse; } .eds-local-row[data-stack-mobile="true"] > .eds-local-column { flex:0 0 auto !important; width:100% !important; align-self:stretch !important; } }`
+  return `@media (max-width:${width - 1}px) { .eds-local-row[data-stack-mobile="true"] { flex-direction:column; } .eds-local-row[data-stack-mobile="true"][data-reverse-mobile="true"] { flex-direction:column-reverse; } .eds-local-row[data-stack-mobile="true"] > .eds-local-column { flex:0 0 auto !important; width:100% !important; align-self:stretch !important; } ${SOCIAL_TIGHT_RULES} }`
 }
 
 // This is an editing surface for the validated row vocabulary, never export HTML.
 // The saved document and pinned server MJML remain authoritative. Each binding is
 // checked against current stable item IDs before edits or drops are accepted.
-export function localLayoutProjection(block, component, tokens = {}, textStyle = () => ({})) {
+// contentColor: what shows behind a transparent row (the email's content area), as the canvas draws it.
+export function localLayoutProjection(block, component, tokens = {}, textStyle = () => ({}), contentColor = null) {
   const columns = layoutColumns(component, block?.fields)
   if (component?.localLayoutSupported !== true || !columns.length || component.key !== block.component || Number(component.version) !== Number(block.version)) return null
   const checked = normalizeLayoutStyle(block.fields?.layout_style, columns.length, tokens.layout?.width)
@@ -45,9 +52,19 @@ export function localLayoutProjection(block, component, tokens = {}, textStyle =
   const defaultLine = number(tokens.type?.body?.line_height, 24, 100)
   const baseFont = font(tokens.font?.body?.stack || [tokens.font?.body?.family, tokens.font?.body?.fallback].filter(Boolean).join(', '))
   const textColor = color(tokens.color?.text, '#27272a')
+  // The color behind a column's content: its own, then the row's, then the email's; none over a background picture.
+  const behind = ({ key }) => {
+    const { cardColor, backgroundColor } = rowStyle.columns?.[key.split('[')[0]] || {}
+    const own = [cardColor, backgroundColor].find(value => value && !isTransparent(value))
+    if (own) return own
+    if (rowStyle.backgroundImage?.src) return null
+    if (rowStyle.backgroundColor) return rowStyle.backgroundColor
+    if (rowStyle.contentBackgroundColor && !isTransparent(rowStyle.contentBackgroundColor)) return rowStyle.contentBackgroundColor
+    return (isTransparent(rowStyle.contentBackgroundColor) && contentColor) || color(tokens.color?.surface, '#ffffff')
+  }
   // inner: how wide the column's items are on a desktop (shared/edsLayoutStyle.mjs), so content that has to fit it is
-  // drawn as the server renders it (a Social block's icons wrap in a narrow column).
-  const renderItems = (column, n, nested = false, inner = null) => column.items.map((item, index) => {
+  // drawn as the server renders it (a Social block's icons wrap in a narrow column). phoneInner: the same on a phone.
+  const renderItems = (column, n, nested = false, inner = null, phoneInner = null) => column.items.map((item, index) => {
       const style = textStyle(item)
       const css = Object.entries(layoutTextCSS(style, item.kind, tokens)).map(([key, value]) => `${key.replace(/[A-Z]/g, c => '-' + c.toLowerCase())}:${escape(value)}`).join(';')
       const path = `${column.key}[${index}]`
@@ -67,37 +84,48 @@ export function localLayoutProjection(block, component, tokens = {}, textStyle =
         return `<div ${common} style="padding:${outer};text-align:${style.textAlign || 'left'}"><span data-eds-local-button data-eds-text-base="${base}" style="${base};${css}">${binding(column, index, 'label', item.label || '')}</span></div>`
       }
       if (item.kind === 'image') {
-        const src = imageURL(item.image?.src)
+        const src = imageURL(shownPicture(item.image?.src))
         // Its own settings, as the server draws them (layoutTextStyle.js pictureStyle): where it sits, its width, its corners
         // and the space round it. Without them the canvas centred a picture the email has on the left (24 Nov 2026).
         const pad = ['Top', 'Right', 'Bottom', 'Left'].map((side, i) => `${Number.isInteger(style[`padding${side}`]) ? style[`padding${side}`] : i % 2 ? 16 : 12}px`).join(' ')
         const margin = { left: '0 auto 0 0', right: '0 0 0 auto' }[style.textAlign] || 'auto'
         const width = Number.isInteger(style.imageWidth) ? `width:${style.imageWidth}px;` : ''
         const corners = Number.isInteger(style.borderRadius) ? `border-radius:${style.borderRadius}px;` : ''
-        return `<div ${common} style="padding:${pad}">${src ? `<img src="${src}" alt="${escape(item.image?.alt)}" style="display:block;max-width:100%;height:auto;${width}${corners}margin:${margin}" />` : emptyImageHTML()}</div>`
+        return `<div ${common} style="padding:${pad}">${src ? `<img data-eds-block="${escape(block.id)}" data-eds-path="${escape(path)}.image" src="${src}" alt="${escape(item.image?.alt)}" style="display:block;max-width:100%;height:auto;${width}${corners}margin:${margin}" />` : emptyImageHTML()}</div>`
       }
       if (item.kind === 'divider') return `<div ${common} style="padding:12px 16px"><hr style="margin:0;border:0;border-top:1px solid ${color(tokens.color?.border, '#d4d4d8')}" /></div>`
       if (item.kind === 'nested') {
+        const share = (across, count) => Number.isFinite(across) ? (across - NESTED_SIDE_PADDING * 2) / count : null
         const children = item.content.columns.map((child, childIndex) => {
           const key = `${path}.content.columns[${childIndex}].items`
-          const content = renderItems({ ...column, key, items: child.items }, n, true, Number.isFinite(inner) ? (inner - NESTED_SIDE_PADDING * 2) / item.content.columns.length : null)
+          const content = renderItems({ ...column, key, items: child.items }, n, true, share(inner, item.content.columns.length), share(phoneInner, item.content.stackOnMobile !== false ? 1 : item.content.columns.length))
           return `<div class="eds-local-column eds-layout-nested-column" data-eds-column-path="${escape(key)}" data-eds-column-id="${escape(child.id)}" style="box-sizing:border-box;flex:0 0 ${100 / item.content.columns.length}%;width:${100 / item.content.columns.length}%;min-width:0;min-height:72px">${content || emptyColumn()}</div>`
         }).join('')
         return `<div ${common} style="padding:8px"><div class="eds-local-row" data-stack-mobile="${item.content.stackOnMobile !== false}" style="display:flex;align-items:flex-start">${children}</div></div>`
       }
+      if (item.kind === 'timer') {
+        // Its numbers are drawn on the color behind it, as the server's render has them (darkTimer.js).
+        const pad = ['Top', 'Right', 'Bottom', 'Left'].map((side, i) => `${style[`padding${side}`] ?? (i % 2 ? 16 : 12)}px`).join(' ')
+        return `<div ${common} style="padding:${pad};overflow-wrap:anywhere;font-family:${baseFont};color:${textColor}">${groundTimers(renderContentHTML('timer', item.content, { tokens, mode: 'preview', width: timerRoom(itemContentWidth(inner), style) }), behind(column))}</div>`
+      }
+      if (['poll', 'nps', 'rating'].includes(item.kind)) {
+        const pad = ['Top', 'Right', 'Bottom', 'Left'].map((side, i) => `${style[`padding${side}`] ?? (i % 2 ? 16 : 12)}px`).join(' ')
+        return `<div ${common} style="padding:${pad};overflow-wrap:anywhere;font-family:${baseFont};color:${textColor}">${renderContentHTML(item.kind, item.content, { tokens, mode: 'preview', width: timerRoom(itemContentWidth(inner), style) })}</div>`
+      }
       if (ADVANCED_KINDS.includes(item.kind)) {
         // A Social block's side padding gives way in a column too narrow for two of its icons a line, as in the export.
         const fit = item.kind === 'social' ? socialFit(item.content, itemContentWidth(inner)) : { width: itemContentWidth(inner), left: ITEM_SIDE_PADDING, right: ITEM_SIDE_PADDING }
-        return `<div ${common} style="padding:${itemPadding(fit)};overflow-wrap:anywhere;font-family:${baseFont};color:${textColor}">${renderContentHTML(item.kind, item.content, { tokens, mode: 'preview', width: fit.width })}</div>`
+        // Icons aligned left or right float, and the box has to hold them, as the export's cell does.
+        return `<div ${common} style="padding:${itemPadding(fit)};overflow-wrap:anywhere;font-family:${baseFont};color:${textColor}${item.kind === 'social' ? ';display:flow-root' : ''}">${renderContentHTML(item.kind, item.kind === 'carousel' ? shownCarousel(item.content) : item.content, { tokens, mode: 'preview', width: fit.width, phoneWidth: socialPhoneWidth(fit, itemContentWidth(phoneInner)) })}</div>`
       }
       return `<div ${common} style="height:${number(item.height, 24)}px;min-height:8px"></div>`
     }).join('')
   const emptyColumn = emptyColumnHTML
-  const innerWidths = layoutColumnInnerWidths(rowStyle, columns.length, number(tokens.layout?.width, 600, 1200))
+  const innerWidths = layoutColumnInnerWidths(rowStyle, columns.length, number(tokens.layout?.width, 600, 1200)), phoneInnerWidths = phoneColumnInnerWidths(rowStyle, columns.length)
   const html = columns.map((column, columnIndex) => {
     const n = columnIndex + 1
     const columnStyle = rowStyle.columns?.[column.key] || {}
-    const items = renderItems(column, n, false, innerWidths[columnIndex])
+    const items = renderItems(column, n, false, innerWidths[columnIndex], phoneInnerWidths[columnIndex])
     const width = columnStyle.width ?? (100 / columns.length)
     // A column's card (its colour inside its padding) and its corners, as the server draws them (layoutStyle.js).
     const corners = Number.isInteger(columnStyle.borderRadius) ? `border-radius:${columnStyle.borderRadius}px;` : ''

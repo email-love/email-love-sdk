@@ -25,15 +25,12 @@ export function timeAgo(value, now = Date.now()) {
   return new Date(then).toLocaleDateString(undefined, { day: 'numeric', month: 'short' })
 }
 
-/** Unresolved commenters per block, for avatars pinned on the canvas. */
-export function commentPeopleByBlock(comments = []) {
-  const byId = new Map(comments.map(comment => [comment.id, comment]))
+/** The open comments on each block that have no spot of their own, for the pins on the email: a client's has its number, the team's none. */
+export function commentMarksByBlock(threads = [], numbers = new Map(), openId = null) {
   const marks = {}
-  for (const comment of comments) {
-    const thread = comment.parent_id ? byId.get(comment.parent_id) : comment
-    if (!thread?.block_id || thread.resolved) continue
-    const people = marks[thread.block_id] ||= []
-    if (!people.some(person => person.name === comment.author_name)) people.push({ name: comment.author_name, initials: initials(comment.author_name), color: avatarColor(comment.author_name) })
+  for (const thread of threads) {
+    if (!thread.block_id || thread.anchor || thread.resolved) continue
+    ;(marks[thread.block_id] ||= []).push({ id: thread.id, number: numbers.get(thread.id) ?? null, name: thread.author_name || 'a teammate', open: String(thread.id) === String(openId) })
   }
   return marks
 }

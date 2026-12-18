@@ -1,10 +1,12 @@
 import { productStyle, productPreview, renderProductPreview } from './edsProductFeed.mjs'
 import { parseDocument } from 'htmlparser2'
-import { isSafeLink, linkProblem } from './edsLinkTags.mjs'
+import { holdAttributeTags, isSafeLink, linkProblem } from './edsLinkTags.mjs'
 import { ITEM_SIDE_PADDING, itemContentWidth } from './edsLayoutStyle.mjs'
+import { createTimer, normalizeTimer, renderTimer } from './edsTimer.mjs'
+import { ANSWER_KINDS, createNps, createPoll, createRating, normalizeAnswers, renderAnswers } from './edsAnswers.mjs'
 
 export const BASIC_KINDS = ['text', 'image', 'button', 'divider', 'spacer']
-export const ADVANCED_KINDS = ['social', 'table', 'nested', 'html', 'zembula', 'carousel', 'accordion', 'navbar', 'product_feed']
+export const ADVANCED_KINDS = ['social', 'table', 'nested', 'html', 'zembula', 'timer', 'poll', 'nps', 'rating', 'carousel', 'accordion', 'navbar', 'product_feed']
 // MJML's own elements: they sit in a column as themselves, so they can't sit in a nested section's HTML.
 export const MJML_ELEMENT_KINDS = ['carousel', 'accordion', 'navbar']
 // Outlook doesn't wrap a navbar's links, so more than this could push the email wider.
@@ -12,7 +14,7 @@ export const NAVBAR_MAX_LINKS = 6
 // Only a row's own column can hold these: a nested section is HTML, not MJML.
 export const rowColumnOnly = kind => kind === 'nested' || kind === 'product_feed' || MJML_ELEMENT_KINDS.includes(kind)
 export const CONTENT_KINDS = [...BASIC_KINDS, ...ADVANCED_KINDS]
-export const CONTENT_LABELS = { text: 'Text', image: 'Image', button: 'Button', divider: 'Divider', spacer: 'Spacer', social: 'Social', table: 'Table', nested: 'Nested section', html: 'HTML', zembula: 'Zembula', carousel: 'Carousel', accordion: 'Accordion', navbar: 'Navbar', product_feed: 'Klaviyo Feed' }
+export const CONTENT_LABELS = { text: 'Text', image: 'Image', button: 'Button', divider: 'Divider', spacer: 'Spacer', social: 'Social', table: 'Table', nested: 'Nested section', html: 'HTML', zembula: 'Zembula', timer: 'Timer', poll: 'Poll', nps: 'NPS', rating: 'Rating', carousel: 'Carousel', accordion: 'Accordion', navbar: 'Navbar', product_feed: 'Klaviyo Feed' }
 const object = value => !!value && typeof value === 'object' && !Array.isArray(value)
 const RESERVED_MARKS = /[\u2062-\u2064\u200b-\u200d\u2060]/g
 const escape = value => String(value ?? '').replace(RESERVED_MARKS, '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;')
@@ -59,12 +61,28 @@ function safeCSS(css, dropped) {
   }
   return out.join(';')
 }
-/** Strict email fragment sanitizer. User markup cannot create editor classes/IDs, stylesheets or executable elements. */
+const shortened = text => text.length > 60 ? `${text.slice(0, 60)}…` : text
+/** What to change for something the sanitizer took out, in words: 'a[onclick]' → 'Remove onclick from <a>.' */
+function contentFix(what) {
+  const attribute = /^([a-z0-9-]+)\[(.+)\]$/i.exec(what), style = /^style ([a-z-]+)$/.exec(what)
+  if (attribute) return `Remove ${shortened(attribute[2])} from <${attribute[1]}>.`
+  if (style) return `Remove the ${shortened(style[1])} style.`
+  if (what === 'unsafe style') return 'Remove the styles email apps can’t use.'
+  if (what === 'content over 50000 characters') return 'Shorten it to 50,000 characters.'
+  if (what === 'deep markup') return 'Use fewer tags inside each other.'
+  if (what === 'reserved editor markers') return 'Remove the invisible characters.'
+  return `Remove <${shortened(what)}>.`
+}
+/**
+ * Strict email fragment sanitizer. User markup cannot create editor classes/IDs, stylesheets or executable elements.
+ * → { html, dropped: what it took out, fixes: what to change so nothing is, in words }
+ */
 export function sanitizeContentHTML(input) {
-  const dropped = []
+  const dropped = [], links = []
   const source = String(input ?? '').slice(0, 50000)
   if (String(input ?? '').length > 50000) dropped.push('content over 50000 characters')
-  const root = parseDocument(source, { decodeEntities: true })
+  // A quote in a merge tag ({{ slug | default: "x" }}) can't end the attribute it sits in. The address is checked whole, as ever.
+  const root = parseDocument(holdAttributeTags(source), { decodeEntities: true })
   const visit = (node, depth = 0) => {
     if (depth > 40) { dropped.push('deep markup'); return '' }
     if (node.type === 'text') {
@@ -93,12 +111,15 @@ export function sanitizeContentHTML(input) {
       else if (name === 'role' && value === 'presentation') safe = value
       else if (name === 'scope' && tag === 'th' && /^(col|row)$/.test(value)) safe = value
       else if (name === 'bgcolor' && COLOR.test(value)) safe = value
-      if (safe !== null) attrs.push(`${name}="${escape(safe)}"`)
-      else dropped.push(`${tag}[${name}]`)
+      if (safe !== null) { attrs.push(`${name}="${escape(safe)}"`); continue }
+      dropped.push(`${tag}[${name}]`)
+      const image = name === 'src' && tag === 'img'
+      if (image || (name === 'href' && tag === 'a')) links.push(value.trim() ? `Change the ${image ? 'image address' : 'link'} “${shortened(value.trim())}”. ${linkProblem(value, { image })}` : `Add an address to the ${image ? 'image' : 'link'} that has none.`)
     }
     return `<${tag}${attrs.length ? ' ' + attrs.join(' ') : ''}>${VOID.has(tag) ? '' : children() + `</${tag}>`}`
   }
-  return { html: root.children.map(node => visit(node)).join(''), dropped: [...new Set(dropped)] }
+  const html = root.children.map(node => visit(node)).join(''), removed = [...new Set(dropped)]
+  return { html, dropped: removed, fixes: [...new Set(links), ...removed.filter(what => !/^(?:a\[href\]|img\[src\])$/.test(what)).map(contentFix)] }
 }
 
 // Social icons Builder hosts: one PNG per network and style (backend/eds2-seed/social, 96px for
@@ -136,14 +157,19 @@ export function createAdvancedContent(kind, idFactory = () => globalThis.crypto.
   if (kind === 'table') return { rows: [['Header 1', 'Header 2'], ['Cell', 'Cell']], header: true, borderColor: '#d4d4d8', cellPadding: 8 }
   if (kind === 'html') return { html: '' }
   if (kind === 'zembula') return { src: '', href: '', alt: '', previewSrc: '' }
+  if (kind === 'timer') return createTimer({ assetBase })
+  if (kind === 'poll') return createPoll({ assetBase, idFactory })
+  if (kind === 'nps') return createNps({ assetBase })
+  if (kind === 'rating') return createRating({ assetBase })
   if (kind === 'nested') return { columns: [{ id: idFactory(), items: [] }, { id: idFactory(), items: [] }], stackOnMobile: true }
   return {}
 }
 
+// fixes: what to change in an HTML block so that nothing is taken out of it (sanitizeContentHTML).
 export function normalizeContent(kind, raw, options = {}) {
-  const errors = [], warnings = []
-  if (!ADVANCED_KINDS.includes(kind)) return { value: {}, errors: ['Unsupported content type.'], warnings }
-  if (!object(raw)) return { value: {}, errors: ['Content settings must be an object.'], warnings }
+  const errors = [], warnings = [], fixes = []
+  if (!ADVANCED_KINDS.includes(kind)) return { value: {}, errors: ['Unsupported content type.'], warnings, fixes }
+  if (!object(raw)) return { value: {}, errors: ['Content settings must be an object.'], warnings, fixes }
   const str = (value, label, max, fallback = '') => {
     if (value === undefined) return fallback
     if (typeof value !== 'string') { errors.push(`${label} must be text.`); return fallback }
@@ -196,6 +222,7 @@ export function normalizeContent(kind, raw, options = {}) {
   } else if (kind === 'html') {
     const cleaned = sanitizeContentHTML(str(raw.html, 'HTML', 50000))
     if (cleaned.dropped.length) warnings.push(`Removed unsupported HTML: ${cleaned.dropped.join(', ')}.`)
+    fixes.push(...cleaned.fixes)
     value = { html: cleaned.html }
   } else if (kind === 'carousel') {
     if (!Array.isArray(raw.images) || raw.images.length < 1 || raw.images.length > 8) errors.push('A carousel has between 1 and 8 images.')
@@ -203,14 +230,14 @@ export function normalizeContent(kind, raw, options = {}) {
       if (!object(image)) { errors.push('Each carousel image must be an object.'); image = {} }
       return { id: str(image.id, 'Carousel image ID', 100), src: url(image.src, 'Carousel image', true), alt: str(image.alt, 'Carousel alt text', 500), href: url(image.href, 'Carousel link') }
     })
-    value = { images, previous: url(raw.previous, 'Previous arrow', true), next: url(raw.next, 'Next arrow', true) }
+    value = { images, previous: url(raw.previous, 'Previous arrow', true), next: url(raw.next, 'Next arrow', true), ...(raw.inEmail === true ? { inEmail: true } : {}) }
   } else if (kind === 'accordion') {
     if (!Array.isArray(raw.rows) || raw.rows.length < 1 || raw.rows.length > 12) errors.push('An accordion has between 1 and 12 rows.')
     const rows = (Array.isArray(raw.rows) ? raw.rows.slice(0, 12) : []).map(row => {
       if (!object(row)) { errors.push('Each accordion row must be an object.'); row = {} }
       return { id: str(row.id, 'Accordion row ID', 100), title: str(row.title, 'Accordion title', 200), body: str(row.body, 'Accordion text', 5000) }
     })
-    value = { rows, open: url(raw.open, 'Open icon', true), close: url(raw.close, 'Close icon', true) }
+    value = { rows, open: url(raw.open, 'Open icon', true), close: url(raw.close, 'Close icon', true), ...(raw.inEmail === true ? { inEmail: true } : {}) }
   } else if (kind === 'navbar') {
     if (!Array.isArray(raw.links) || raw.links.length < 1 || raw.links.length > NAVBAR_MAX_LINKS) errors.push(`A navbar has between 1 and ${NAVBAR_MAX_LINKS} links.`)
     const links = (Array.isArray(raw.links) ? raw.links.slice(0, NAVBAR_MAX_LINKS) : []).map(link => {
@@ -221,6 +248,8 @@ export function normalizeContent(kind, raw, options = {}) {
     if (raw.color !== undefined && raw.color !== '' && !/^#[0-9a-f]{6}$/i.test(raw.color)) errors.push('Navbar color must be a six-digit hex color.')
     value = { links, align: ['left', 'center', 'right'].includes(raw.align) ? raw.align : 'center', color: /^#[0-9a-f]{6}$/i.test(raw.color) ? raw.color : '', size: num(raw.size, 16, 10, 40, 'Navbar text size'), bold: bool(raw.bold, false, 'Navbar bold'), underline: bool(raw.underline, false, 'Navbar underline'), gap: num(raw.gap, 20, 0, 80, 'Navbar spacing') }
   } else if (kind === 'zembula') value = { src: url(raw.src, 'Zembula image', true), href: url(raw.href, 'Zembula click-through'), alt: str(raw.alt, 'Zembula alt text', 500), previewSrc: url(raw.previewSrc, 'Zembula preview image', true) }
+  else if (kind === 'timer') value = normalizeTimer(raw, { url, error: message => errors.push(message) })
+  else if (ANSWER_KINDS.includes(kind)) value = normalizeAnswers(kind, raw, { url, error: message => errors.push(message) })
   else if (kind === 'nested') {
     if (options.nested === true) errors.push('Nested sections allow one level of nesting.')
     if (!Array.isArray(raw.columns) || raw.columns.length < 1 || raw.columns.length > 4) errors.push('Nested sections need between 1 and 4 columns.')
@@ -248,7 +277,7 @@ export function normalizeContent(kind, raw, options = {}) {
           copy.image = { src: url(image.src, 'Image source', true), alt: str(image.alt, 'Image alt text', 500), decorative: bool(image.decorative, false, 'Decorative image'), ...(image.preview_src !== undefined ? { preview_src: url(image.preview_src, 'Preview image', true) } : {}) }
         }
         if (ADVANCED_KINDS.includes(item.kind) && item.kind !== 'nested') {
-          const cleaned = normalizeContent(item.kind, item.content, { nested: true }); copy.content = cleaned.value; errors.push(...cleaned.errors); warnings.push(...cleaned.warnings)
+          const cleaned = normalizeContent(item.kind, item.content, { nested: true }); copy.content = cleaned.value; errors.push(...cleaned.errors); warnings.push(...cleaned.warnings); fixes.push(...cleaned.fixes)
         }
         return copy
       })
@@ -256,7 +285,7 @@ export function normalizeContent(kind, raw, options = {}) {
     })
     value = { columns, stackOnMobile: bool(raw.stackOnMobile, true, 'Mobile stacking') }
   }
-  return { value, errors: [...new Set(errors)], warnings: [...new Set(warnings)] }
+  return { value, errors: [...new Set(errors)], warnings: [...new Set(warnings)], fixes: [...new Set(fixes)] }
 }
 
 /**
@@ -288,6 +317,13 @@ export function socialFit(content, width, left = ITEM_SIDE_PADDING, right = ITEM
   const keep = { left: Math.min(left, right < half ? room - right : half), right: Math.min(right, left < half ? room - left : half) }
   return { width: column - keep.left - keep.right, ...keep }
 }
+/** The room a Social block's icons have on a phone, with the side padding it keeps. `room` is what they'd have at the usual 16 pixels. */
+export const socialPhoneWidth = ({ left = ITEM_SIDE_PADDING, right = ITEM_SIDE_PADDING }, room) => Number.isFinite(room) ? Math.max(1, room + ITEM_SIDE_PADDING * 2 - left - right) : null
+// An icon that's wider than its column on a phone, with the spacing beside it, has this class and the most it can be across
+// (max-width). There the spacing gives way as far as it has to, then the icon does. An email with any has the rules in its
+// phone CSS (render.js), and so does the canvas.
+export const SOCIAL_TIGHT = 'eds-social-tight'
+export const SOCIAL_TIGHT_RULES = `.${SOCIAL_TIGHT}{box-sizing:border-box !important;width:100% !important;padding-left:0 !important;padding-right:0 !important;}.${SOCIAL_TIGHT} img{margin:0 auto !important;min-width:12px !important;max-width:100% !important;height:auto !important;aspect-ratio:1 !important;}`
 /** An item's padding as CSS: 12 pixels above and below, and its sides ("12px 16px" as every item has it by default). */
 export const itemPadding = ({ left, right }) => left === right ? `12px ${left}px` : `12px ${right}px 12px ${left}px`
 
@@ -301,12 +337,22 @@ export const itemPadding = ({ left, right }) => left === right ? `12px ${left}px
 export const PLACEHOLDER_COLORS = 'background-color:light-dark(#f8fafc,#27272a);color:light-dark(#64748b,#a1a1aa);'
 
 /**
+ * The size of a picture as wide as its column, for the one mail app that needs it: Outlook on Windows ignores a width in
+ * percent and draws the picture at its own size, pushing its column and the email wider. Every other app follows the
+ * picture's CSS. A row's own pictures have the same two attributes from MJML, and height="auto" is what lets an export give
+ * a GIF its height (backend/services/emailExport/gifHeights.js). Nothing when the room it has isn't known.
+ */
+export const pictureSize = width => Number.isFinite(width) && width >= 1 ? ` width="${Math.floor(width)}" height="auto"` : ''
+
+/**
  * Safe HTML only; missing sources become preview placeholders and never synthetic images in export.
  * width: how many pixels across the content has on a desktop (shared/edsLayoutStyle.mjs itemContentWidth), when the
- * caller knows it. Only a Social block's icons use it, to wrap in a column too narrow for one line of them; the caller
- * draws the block's padding, so it passes the width socialFit leaves.
+ * caller knows it. A Social block's icons use it, to wrap in a column too narrow for one line of them; the caller
+ * draws the block's padding, so it passes the width socialFit leaves. A picture as wide as its column has it for Outlook.
+ * phoneWidth: the same on a phone, where columns that stay side by side are narrower. Icons that don't fit it wrap too.
+ * nested: the block is an item of a nested section. Only a Social block uses it, to keep what follows below icons on the left.
  */
-export function renderContentHTML(kind, content, { tokens = {}, mode = 'preview', renderItem, path, width } = {}) {
+export function renderContentHTML(kind, content, { tokens = {}, mode = 'preview', renderItem, path, width, phoneWidth, nested = false } = {}) {
   const { value: c } = normalizeContent(kind, content)
   const color = /^#[0-9a-f]{3,8}$/i.test(tokens.color?.link || '') ? tokens.color.link : '#1463bf'
   const placeholder = label => mode === 'preview' ? `<div style="padding:20px;text-align:center;${PLACEHOLDER_COLORS}border:1px dashed light-dark(#cbd5e1,#52525b);">${escape(label)}</div>` : ''
@@ -317,29 +363,45 @@ export function renderContentHTML(kind, content, { tokens = {}, mode = 'preview'
   if (kind === 'social') {
     if (!c.links?.length) return placeholder('Add social links')
     const around = Math.floor(c.gap / 2)
+    const pictured = link => isSafeContentURL(link.icon, true)
     const icons = c.links.map(link => {
-      const label = escape(link.label || 'Social link'), icon = isSafeContentURL(link.icon, true) ? `<img src="${escape(link.icon)}" alt="${label}" width="${c.size}" height="${c.size}" style="display:block;border:0;">` : label
+      const label = escape(link.label || 'Social link'), icon = pictured(link) ? `<img src="${escape(link.icon)}" alt="${label}" width="${c.size}" height="${c.size}" style="display:block;border:0;">` : label
       return isSafeContentURL(link.url) ? `<a href="${escape(link.url)}" style="color:${color};text-decoration:underline;">${icon}</a>` : `<span>${icon}</span>`
     })
-    const row = cells => `<table role="presentation" cellspacing="0" cellpadding="0" border="0"${cells.align ? ` align="${cells.align}"` : ''}><tr>${cells.icons.map(icon => `<td style="padding:${around}px;">${icon}</td>`).join('')}</tr></table>`
-    // Every icon on one line, as long as the column has room for them (or its width isn't known).
-    const perLine = socialIconsPerLine(c, width)
-    if (perLine >= icons.length) return row({ icons, align: c.align })
+    const row = cells => `<table role="presentation" cellspacing="0" cellpadding="0" border="0"${cells.align ? ` align="${cells.align}"` : ''}${cells.style ? ` style="${cells.style}"` : ''}><tr>${cells.icons.map(icon => `<td style="padding:${around}px;">${icon}</td>`).join('')}</tr></table>`
+    // Every icon on one line, as long as the column has room for them, on a phone too (or its width isn't known).
+    const perLine = socialIconsPerLine(c, width), each = c.size + around * 2
+    const onPhone = Number.isFinite(phoneWidth) ? Math.floor(phoneWidth / each) : icons.length
+    if (perLine >= icons.length && onPhone >= icons.length) {
+      if (c.align === 'center' || (c.align === 'left' && !nested)) return row({ icons, align: c.align })
+      // align="left" or "right" makes the icons' table float. The cell MJML gives a row's own block holds it, but a nested
+      // item's box doesn't: what follows starts beside the icons, and the space under them goes. And Outlook on a Mac, an
+      // iPhone and Android ignores a table's align="right": it draws the icons on the left. So here the block has a cell
+      // of its own, and its align is what Outlook on Windows reads. On the right the icons still float, inside that
+      // cell: in a column too narrow for them on a phone they run out to the left as before, and don't widen the email.
+      return `<table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="width:100%;table-layout:fixed;"><tr><td align="${c.align}">${row({ icons, style: c.align === 'right' ? 'float:right;text-align:left;' : '' })}</td></tr></table>`
+    }
     // A column too narrow for one line: the icons wrap inside it, at the size and spacing they were given. Mail apps
     // that lay out as a browser does wrap them themselves, to whatever width the column has (a column stacked on a
     // phone is as wide as the email). Outlook on Windows doesn't wrap, so it gets its own lines, as many icons on each
-    // as the column has room for on a desktop.
+    // as the column has room for on a desktop. Icons that only wrap on a phone are one line on a desktop, no taller than
+    // the cells they had: without a line height of their own, small ones would take the text's.
+    const height = perLine >= icons.length && c.links.every(pictured) ? `line-height:${each}px;` : ''
+    const boxes = icons.map((icon, n) => {
+      const tight = onPhone < 1 && pictured(c.links[n])
+      return `<span${tight ? ` class="${SOCIAL_TIGHT}"` : ''} style="display:inline-block;vertical-align:top;padding:${around}px;${tight ? `max-width:${each}px;` : ''}">${icon}</span>`
+    })
     const lines = []
     for (let at = 0; at < icons.length; at += perLine) lines.push(icons.slice(at, at + perLine))
     return `<!--[if mso]><table role="presentation" cellspacing="0" cellpadding="0" border="0" width="100%">${lines.map(line => `<tr><td align="${c.align}">${row({ icons: line })}</td></tr>`).join('')}</table><![endif]-->`
-      + `<!--[if !mso]><!--><div style="text-align:${c.align};">${icons.map(icon => `<span style="display:inline-block;vertical-align:top;padding:${around}px;">${icon}</span>`).join('')}</div><!--<![endif]-->`
+      + `<!--[if !mso]><!--><div style="text-align:${c.align};${height}">${boxes.join('')}</div><!--<![endif]-->`
   }
   if (kind === 'table') return `<table cellspacing="0" cellpadding="0" style="width:100%;border-collapse:collapse;"><tbody>${(c.rows || []).map((row, i) => `<tr>${row.map(cell => { const tag = c.header && i === 0 ? 'th' : 'td'; return `<${tag}${tag === 'th' ? ' scope="col"' : ''} style="padding:${c.cellPadding}px;border:1px solid ${c.borderColor};text-align:left;">${escape(cell)}</${tag}>` }).join('')}</tr>`).join('')}</tbody></table>`
   // The canvas draws these still, as most mail apps show them. Previews and exports use MJML's own (layoutAdvancedContent.js).
   if (kind === 'carousel') {
     const shown = (c.images || []).filter(image => isSafeContentURL(image.src, true))
     if (!shown.length) return placeholder('Add carousel images')
-    return `<img src="${escape(shown[0].src)}" alt="${escape(shown[0].alt)}" style="display:block;width:100%;max-width:100%;height:auto;border:0;"><div style="padding-top:8px;text-align:center;font-size:12px;line-height:16px;color:#64748b;">1 of ${shown.length}</div>`
+    return `<img src="${escape(shown[0].src)}" alt="${escape(shown[0].alt)}"${pictureSize(width)} style="display:block;width:100%;max-width:100%;height:auto;border:0;"><div style="padding-top:8px;text-align:center;font-size:12px;line-height:16px;color:#64748b;">1 of ${shown.length}</div>`
   }
   if (kind === 'accordion') {
     if (!c.rows?.length) return placeholder('Add accordion rows')
@@ -354,14 +416,17 @@ export function renderContentHTML(kind, content, { tokens = {}, mode = 'preview'
   if (kind === 'zembula') {
     const source = mode === 'preview' && c.previewSrc ? c.previewSrc : c.src
     if (!isSafeContentURL(source, true) || (mode === 'preview' && MERGE.test(source))) return placeholder('Add a Zembula dynamic image')
-    const img = `<img src="${escape(source)}" alt="${escape(c.alt)}" style="display:block;width:100%;max-width:100%;height:auto;border:0;">`
+    const img = `<img src="${escape(source)}" alt="${escape(c.alt)}"${pictureSize(width)} style="display:block;width:100%;max-width:100%;height:auto;border:0;">`
     return isSafeContentURL(c.href) ? `<a href="${escape(c.href)}">${img}</a>` : img
   }
+  if (kind === 'timer') return renderTimer(c, { tokens, mode, width, placeholder })
+  if (ANSWER_KINDS.includes(kind)) return renderAnswers(kind, c, { tokens, width, placeholder })
   if (kind === 'nested') return `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="width:100%;table-layout:fixed;"><tr>${(c.columns || []).map((column, columnIndex) => {
     const columnPath = path ? `${path}.content.columns[${columnIndex}].items` : null
     return `<td${c.stackOnMobile ? ' class="eds-nested-stack"' : ''}${mode === 'preview' && columnPath ? ` data-eds-column-path="${escape(columnPath)}"` : ''} width="${100 / c.columns.length}%" valign="top" style="width:${100 / c.columns.length}%;vertical-align:top;">${column.items.length ? column.items.map((item, index) => {
       const itemPath = columnPath ? `${columnPath}[${index}]` : null
-      const html = renderItem ? renderItem(item, index, columnIndex, itemPath, itemContentWidth(Number.isFinite(width) ? width + ITEM_SIDE_PADDING * 2 : null, c.columns.length)) : ''
+      const room = (across, columns) => itemContentWidth(Number.isFinite(across) ? across + ITEM_SIDE_PADDING * 2 : null, columns)
+      const html = renderItem ? renderItem(item, index, columnIndex, itemPath, room(width, c.columns.length), room(phoneWidth, c.stackOnMobile ? 1 : c.columns.length)) : ''
       return mode === 'preview' && itemPath ? `<div class="eds-layout-item-nested" data-eds-item-path="${escape(itemPath)}" data-eds-item-id="${escape(item.id)}">${html}</div>` : html
     }).join('') : placeholder('Drop content here')}</td>`
   }).join('')}</tr></table>`

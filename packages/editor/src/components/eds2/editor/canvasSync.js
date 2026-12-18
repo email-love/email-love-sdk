@@ -98,3 +98,16 @@ export function changedValues(model, wanted) {
   }
   return changed
 }
+
+/**
+ * A drawn section against what its model now says. drawn: the { html, structure } in the frame. next: the model's, and
+ * whether this browser draws the row itself (local). typing: someone is typing in the section.
+ * - structure: the one the drawn row counts as. A change that draws the same (a button's link) is already on screen, so
+ *   the row is of the new structure. Left at the old one, the next letter typed in it looked like a change of structure:
+ *   the row was redrawn under the cursor and the rest of the word went to the board's shortcuts (14 Dec 2026).
+ * - waits: the redraw is held until they leave the text, as only its words or their look changed and those are on screen.
+ */
+export function drawnState(drawn, next, typing) {
+  const structure = next.html === drawn.html ? next.structure : drawn.structure
+  return { structure, waits: !!typing && (!next.local || structure === next.structure) }
+}

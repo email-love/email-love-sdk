@@ -17,9 +17,10 @@ import { supportsLocalLayout } from './localLayoutSupport.js'
 import { addressOf, holdAttributeTags, isSafeLink, linkProblem } from './edsLinkTags.mjs'
 import { ADVANCED_KINDS, CONTENT_KINDS, isSafeBackgroundURL, normalizeContent, rowColumnOnly } from './edsContent.mjs'
 import { layoutContentProblems, canonicalLayoutColumns } from './layoutPolicy.js'
+import { eventProblem, readEventAddress } from './edsCalendar.mjs'
 import { normalizeLayoutTextStyle } from './layoutTextStyle.js'
 import { declaresLayoutStyleField, normalizeLayoutStyle } from './layoutStyle.js'
-import { LAYOUT_IMAGE_STYLE_KEYS } from './edsLayoutOperations.mjs'
+import { STYLED_KINDS, layoutStyleAllowed } from './edsLayoutOperations.mjs'
 import { cleanShowWhen } from './edsShowWhen.mjs'
 import { BUTTON_STYLE_KEY, SECTION_BUTTON_STYLE, declaresButtonStyleField } from './edsButtonStyles.mjs'
 import { SECTION_PARTS, cleanParts, declaresPartsField, partsOff } from './edsOptionalParts.mjs'
@@ -126,6 +127,9 @@ const textLength = (html) => html.replace(/<[^>]+>/g, '').replace(/&[a-z#0-9]+;/
 
 /** The code on "… needs alt text": an email is held to it; a component being edited is not. */
 export const IMAGE_ALT = 'IMAGE_ALT'
+/** The code on "Button link is required" and the like: a link left empty that the email needs before it can leave. Turn into
+ * an image doesn't: the picture has one link of its own, set on the image. */
+export const LINK_REQUIRED = 'LINK_REQUIRED'
 
 function isEmpty(v) {
   return v == null || v === '' || (Array.isArray(v) && v.length === 0)
@@ -160,7 +164,8 @@ function checkField(field, raw, path, siblings, tokens, issues) {
 
   const required = field.required || (field.required_if && !isEmpty(siblings[field.required_if]))
   if (isEmpty(value) || (field.type === 'image' && isEmpty(value?.src))) {
-    if (required) err(`${field.label} is required`)
+    if (required && field.type === 'link') issues.errors.push({ field: path, message: `${field.label} is required`, code: LINK_REQUIRED })
+    else if (required) err(`${field.label} is required`)
     return field.type === 'list' ? [] : field.type === 'boolean' ? false : value ?? ''
   }
 
@@ -264,6 +269,13 @@ function checkFields(fields, values, prefix, tokens, issues) {
     const checked = checkField(field, values[field.key], path, values, tokens, issues)
     if (checked !== undefined) out[field.key] = checked
   }
+  // A button that opens a calendar event (edsCalendar.mjs): one not filled in yet is a link still to add, unless its button
+  // isn't shown. Its words can be its component's own, so this reads the fields as they're drawn.
+  for (const field of fields) {
+    const event = field.type === 'link' && !(field.required_if && isEmpty(out[field.required_if])) && readEventAddress(out[field.key])?.event
+    const problem = event && eventProblem(event)
+    if (problem) issues.errors.push({ field: prefix ? `${prefix}.${field.key}` : field.key, message: problem, code: LINK_REQUIRED })
+  }
   const known = new Set(fields.map((f) => f.key))
   for (const key of Object.keys(values)) {
     if (!known.has(key)) issues.warnings.push({ field: prefix ? `${prefix}.${key}` : key, message: 'Unknown field ignored' })
@@ -333,13 +345,13 @@ export function validateBlock(component, fields, tokens, { translation = false, 
       const style = item.text_style || {}
       if (!Object.keys(style).length) continue
       const content = column.item_fields.find(field => field.key === ({ button: 'label', image: 'image' }[item.kind] || 'text'))
-      if (!['text', 'button', 'image'].includes(item.kind) || content?.locked || column.item_fields.find(field => field.key === 'text_style')?.locked) {
+      if (!STYLED_KINDS.includes(item.kind) || content?.locked || column.item_fields.find(field => field.key === 'text_style')?.locked) {
         issues.errors.push({ field: `${column.key}[${index}].text_style`, message: 'This content does not allow text styling.' })
         item.text_style = {}
-      } else if (item.kind === 'image' && Object.entries(style).some(([key, value]) => !LAYOUT_IMAGE_STYLE_KEYS.includes(key) || value === 'justify')) {
-        // A picture has a picture's settings only (shared/edsLayoutOperations.mjs).
-        issues.errors.push({ field: `${column.key}[${index}].text_style`, message: 'A picture allows where it sits, its width, corners, padding and where it shows.' })
-        item.text_style = Object.fromEntries(Object.entries(style).filter(([key, value]) => LAYOUT_IMAGE_STYLE_KEYS.includes(key) && value !== 'justify'))
+      } else if (Object.entries(style).some(([key, value]) => !layoutStyleAllowed(item.kind, key, value))) {
+        // A picture or a timer has its own settings only (edsLayoutOperations.mjs).
+        issues.errors.push({ field: `${column.key}[${index}].text_style`, message: item.kind === 'timer' ? 'A timer allows its padding and where it shows.' : item.kind === 'poll' ? 'A poll allows its padding and where it shows.' : item.kind === 'nps' ? 'An NPS question allows its padding and where it shows.' : item.kind === 'rating' ? 'A rating allows its padding and where it shows.' : 'A picture allows where it sits, its width, corners, padding and where it shows.' })
+        item.text_style = Object.fromEntries(Object.entries(style).filter(([key, value]) => layoutStyleAllowed(item.kind, key, value)))
       }
     }
   }

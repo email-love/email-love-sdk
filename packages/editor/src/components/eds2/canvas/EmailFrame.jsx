@@ -2,6 +2,9 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { Monitor, Smartphone, Moon, RotateCw } from 'lucide-react'
 import { hoverIntent } from './hoverIntent'
 import { blockImages } from './imagesBlocked'
+import { keepTimersCounting } from './timersCounting'
+import { showTimersEnded } from './timersEnded'
+import { showImagesAfter } from './imagesAfter'
 import { frameColorScheme } from '../../../../../core/src/edsFrameColorScheme.mjs'
 
 const LABELS = {
@@ -56,7 +59,7 @@ export function partElement(doc, { blockId, path } = {}) {
  * `hoverable` outlines what's under the pointer; `tools` hang under the selection's bottom right, as
  * the desktop canvas's bar does; look 'canvas' draws the selection in the canvas's blue.
  */
-export default function EmailFrame({ email, frame, html, renderedDocument, projectStyles, state = 'loading', mounted, selected, onSelect, onOpen, onMeasure, onRetry, hitLabel, onPick, onHover, outline, active = false, badge, imagesBlocked = false, isDecorative = null, pickAt = partAt, locate = partElement, hoverable = false, tools = null, look = null }) {
+export default function EmailFrame({ email, frame, html, renderedDocument, projectStyles, state = 'loading', mounted, selected, onSelect, onOpen, onMeasure, onRetry, hitLabel, onPick, onHover, outline, active = false, badge, imagesBlocked = false, timersEnded = false, imagesAfter = null, fieldMap = null, isDecorative = null, pickAt = partAt, locate = partElement, hoverable = false, tools = null, look = null, compactLabel = false }) {
   const { Icon, name, note } = LABELS[frame.variant]
   const frames = useRef({})
   const loadedFrames = useRef({})
@@ -80,30 +83,41 @@ export default function EmailFrame({ email, frame, html, renderedDocument, proje
   const observer = useRef(null)
   const hoverTimer = useRef(null)
   useEffect(() => () => { observer.current?.disconnect(); clearTimeout(hoverTimer.current); globalThis.cancelAnimationFrame?.(hoverFrame.current) }, [])
-  // Images blocked: each loaded frame's document is shown that way (display only; the HTML is unchanged).
-  const blockers = useRef({})
+  // Images blocked, timers ended, images after their date: each loaded frame's document is shown that way (display only; the HTML is unchanged).
+  const views = useRef({})
   const loadedDocs = useRef(new WeakSet())
   const blockedRef = useRef(imagesBlocked)
   blockedRef.current = imagesBlocked
+  const endedRef = useRef(timersEnded)
+  endedRef.current = timersEnded
   const decorativeRef = useRef(isDecorative)
   decorativeRef.current = isDecorative
-  const syncBlocked = () => {
-    for (const slot of ['a', 'b']) {
-      const doc = frames.current[slot]?.contentDocument || null
-      const held = blockers.current[slot]
-      const wanted = blockedRef.current && !!doc && loadedDocs.current.has(doc)
-      if (held && (!wanted || held.doc !== doc)) { held.stop(); blockers.current[slot] = null }
-      if (wanted && !blockers.current[slot]) blockers.current[slot] = { doc, stop: blockImages(doc, { isDecorative: img => decorativeRef.current?.(img) ?? null }) }
+  const afterRef = useRef(null)
+  afterRef.current = { images: imagesAfter || [], fieldMap, key: imagesAfter?.length ? JSON.stringify(imagesAfter) : '' }
+  const syncViews = () => {
+    // `on` can be what the view shows: another value of it draws the view again.
+    const sync = (view, on, show) => {
+      for (const slot of ['a', 'b']) {
+        const doc = frames.current[slot]?.contentDocument || null, key = `${view}:${slot}`
+        const held = views.current[key]
+        const wanted = !!on && !!doc && loadedDocs.current.has(doc)
+        if (held && (!wanted || held.doc !== doc || held.on !== on)) { held.stop(); views.current[key] = null }
+        if (wanted && !views.current[key]) views.current[key] = { doc, on, stop: show(doc) }
+      }
     }
+    sync('blocked', blockedRef.current, doc => blockImages(doc, { isDecorative: img => decorativeRef.current?.(img) ?? null }))
+    sync('counting', !endedRef.current, keepTimersCounting)
+    sync('ended', endedRef.current, showTimersEnded)
+    sync('after', afterRef.current.key, doc => showImagesAfter(doc, afterRef.current.images, () => afterRef.current.fieldMap))
   }
-  useEffect(syncBlocked, [imagesBlocked, slots, loads, mounted])
-  useEffect(() => () => { for (const held of Object.values(blockers.current)) held?.stop() }, [])
+  useEffect(syncViews, [imagesBlocked, timersEnded, afterRef.current.key, slots, loads, mounted])
+  useEffect(() => () => { for (const held of Object.values(views.current)) held?.stop() }, [])
   const loaded = slot => event => {
     const doc = event.currentTarget.contentDocument
     loadedFrames.current[slot] = { doc, source: slots[`${slot}Document`] }
     projectStyles?.(doc, slots[`${slot}Document`], frame.variant)
     if (doc) loadedDocs.current.add(doc)
-    syncBlocked()
+    syncViews()
     setSlots(current => current.next !== slot ? current : { ...current, front: slot, next: null, ...(current.front ? { [current.front]: null } : {}) })
     if (slot !== slots.next && slot !== slots.front) return
     const report = () => { const height = contentHeight(doc); if (height > 0) onMeasure(`${email.id}:${frame.variant}`, height) }
@@ -155,7 +169,7 @@ export default function EmailFrame({ email, frame, html, renderedDocument, proje
   const shown = !!slots.front
   const canvasLook = look === 'canvas'
   return <div className={`cc-frame is-${frame.variant}${selected ? ' is-selected' : ''}${active ? ' is-active' : ''}${canvasLook ? ' is-canvas-look' : ''}`} data-frame={`${email.id}:${frame.variant}`} style={{ left: frame.x, top: frame.y, width: frame.width, height: frame.height }}>
-    <div className="cc-frame-label" aria-hidden="true"><Icon size={13} />{name}<span>{frame.variant === 'desktop' ? frame.width : note}</span>{badge && <b>{badge}</b>}</div>
+    <div className="cc-frame-label" aria-hidden="true"><Icon size={13} />{compactLabel ? name.replace(/ preview$/, '') : name}{!compactLabel && <span>{frame.variant === 'desktop' ? frame.width : note}</span>}{badge && <b>{badge}</b>}</div>
     <div className="cc-frame-paper">
       {mounted && ['a', 'b'].map(slot => slots[slot] != null && <iframe key={slot} ref={element => { frames.current[slot] = element }}
         className={slot === slots.front ? `is-front${loads <= 1 ? ' is-first' : ''}` : 'is-next'} aria-hidden={slot !== slots.front || undefined}

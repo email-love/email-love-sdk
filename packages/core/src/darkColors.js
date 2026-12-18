@@ -102,6 +102,12 @@ export function darkBase(tokens, brand = darkBrand(tokens)) {
   return brand ? { ...dark, brand } : dark
 }
 
+/** What a page color becomes in dark mode, as the export works it out: a light one takes the dark page, a dark one stays. */
+export function pageInDark(tokens, page) {
+  const light = hex6(page), dark = darkBase(tokens)
+  return (light && dark.brand?.ground(light, 'page')) || (!light || isLightGround(light) ? dark.page : light)
+}
+
 const up = value => (hex6(value) || '').toUpperCase() || null
 const textOn = (tokens, role) => tokens.color_on?.[role] ?? tokens.color?.text
 

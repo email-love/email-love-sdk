@@ -1,5 +1,5 @@
-import { D as q, C as X, A as Q, r as ee, j as ae } from "./edsContent-B48V_YkK.js";
-const $ = {
+import { a6 as q, C as X, E as Q, z as ee, F as ae } from "./edsContent-DBBkcMBS.js";
+const U = {
   klaviyo: { label: "Klaviyo", language: "Django", example: "{{ first_name|default:'there' }}" },
   mailchimp: { label: "Mailchimp", language: "Merge tags", example: "*|FNAME|*" },
   hubspot: { label: "HubSpot", language: "HubL", example: "{{ contact.firstname }}" },
@@ -24,14 +24,14 @@ const $ = {
   zeta: { label: "Zeta", language: "ZML", example: "{{ first_name | default: 'there' }}" },
   insider: { label: "Insider One", language: "Dynamic content", example: "{{name|there}}" },
   marketo: { label: "Marketo", language: "Tokens", example: "{{lead.First Name:default=there}}" }
-}, re = Object.keys($), U = { braze: "Braze", iterable: "Iterable", customerio: "Customer.io", sfmc: "Salesforce Marketing Cloud", beehiiv: "Beehiiv", ...Object.fromEntries(re.map((e) => [e, $[e].label])) }, ne = /^(w|a)[1-9]\d{0,15}$/, oe = (e) => typeof e == "string" && ne.test(e), se = /* @__PURE__ */ new Set(["first_name", "last_name", "email_address", "phone_number", "city", "country", "gender", "language", "date_of_birth", "time_zone", "user_id", "braze_id"]), L = se, te = ["primary", "secondary", "accent", "text", "text_muted", "background", "surface", "inverse", "border", "link", "button_bg", "button_text"], ie = ["primary", "secondary", "inverse", "accent", "surface", "background"], m = Object.freeze(Object.fromEntries([
+}, re = Object.keys(U), z = { braze: "Braze", iterable: "Iterable", customerio: "Customer.io", sfmc: "Salesforce Marketing Cloud", beehiiv: "Beehiiv", ...Object.fromEntries(re.map((e) => [e, U[e].label])) }, ne = /^(w|a)[1-9]\d{0,15}$/, oe = (e) => typeof e == "string" && ne.test(e), se = /* @__PURE__ */ new Set(["first_name", "last_name", "email_address", "phone_number", "city", "country", "gender", "language", "date_of_birth", "time_zone", "user_id", "braze_id"]), x = se, te = ["primary", "secondary", "accent", "text", "text_muted", "background", "surface", "inverse", "border", "link", "button_bg", "button_text"], ie = ["primary", "secondary", "inverse", "accent", "surface", "background"], m = Object.freeze(Object.fromEntries([
   ...te.map((e) => [`color.${e}`, "color"]),
   ...ie.map((e) => [`color_on.${e}`, "color"]),
   ...["logo", "logo_on_dark"].flatMap((e) => [[`${e}.src`, "url"], [`${e}.alt`, "text"], [`${e}.href`, "url"]]),
   ["links.login", "url"],
   ["links.support", "url"],
   ["brand_name", "text"]
-])), z = /^(?:profile\.)?[A-Za-z][A-Za-z0-9_]*(?:\.[A-Za-z][A-Za-z0-9_]*){0,5}$/, T = /* @__PURE__ */ new Set(["__proto__", "prototype", "constructor", "this"]), W = /^(?=.{1,253}$)(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$/;
+])), W = /^(?:profile\.)?[A-Za-z][A-Za-z0-9_]*(?:\.[A-Za-z][A-Za-z0-9_]*){0,5}$/, T = /* @__PURE__ */ new Set(["__proto__", "prototype", "constructor", "this"]), V = /^(?=.{1,253}$)(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$/;
 class le extends Error {
   constructor(a) {
     super(a), this.code = "DYNAMIC_BRANDING_INVALID";
@@ -43,7 +43,7 @@ const u = (e) => {
 function G(e, a) {
   return String(a).split(".").reduce((r, n) => r && !T.has(n) && Object.hasOwn(r, n) ? r[n] : void 0, e);
 }
-function Ue(e, a, r) {
+function Ze(e, a, r) {
   Object.hasOwn(m, a) || u("Unknown brand value");
   const n = a.split("."), o = n.pop();
   let t = e;
@@ -52,24 +52,24 @@ function Ue(e, a, r) {
   t[o] = r;
 }
 const P = (e) => typeof e == "string" && e.startsWith("$tokens.") && Object.hasOwn(m, e.slice(8)) ? e.slice(8) : null;
-function x(e, a) {
+function D(e, a) {
   const r = P(e);
-  return r ? G(a, r) : Array.isArray(e) ? e.map((n) => x(n, a)) : e && typeof e == "object" ? Object.fromEntries(Object.entries(e).map(([n, o]) => [n, x(o, a)])) : e;
+  return r ? G(a, r) : Array.isArray(e) ? e.map((n) => D(n, a)) : e && typeof e == "object" ? Object.fromEntries(Object.entries(e).map(([n, o]) => [n, D(o, a)])) : e;
 }
 function de(e) {
   try {
     const a = new URL(e);
-    return a.protocol === "https:" && W.test(a.hostname) && !a.username && !a.password && !a.port && /^https:\/\/[a-z0-9.-]+(?:[/?#][A-Za-z0-9._~:/?#@!$&()*+,;=%-]{0,700})?$/.test(e) && e.length <= 800;
+    return a.protocol === "https:" && V.test(a.hostname) && !a.username && !a.password && !a.port && /^https:\/\/[a-z0-9.-]+(?:[/?#][A-Za-z0-9._~:/?#@!$&()*+,;=%-]{0,700})?$/.test(e) && e.length <= 800;
   } catch {
     return !1;
   }
 }
-function V(e, a) {
+function Z(e, a) {
   const r = Object.hasOwn(m, e) && m[e];
   return r || u("Unknown brand value"), (typeof a != "string" || !a.trim()) && u(`${g(e)}: a fallback is required.`), r === "color" ? (/^#[0-9a-f]{6}$/i.test(a) || u(`${g(e)}: the fallback must be a six-digit hex color, like #123456.`), a.toUpperCase()) : (r === "text" && (a.length > 80 || /[\x00-\x1f\x7f<>"{}]/.test(a)) && u(`${g(e)}: use up to 80 characters of plain text, without < > " { or }.`), r === "url" && !de(a) && u(`${g(e)}: the fallback must be a complete https:// address.`), a);
 }
-function Z(e, a, r) {
-  (!Array.isArray(a) || !a.length || a.length > 8 || a.some((o) => typeof o != "string" || !W.test(o) || o !== o.toLowerCase() || o.endsWith(".invalid") || o.endsWith(".localhost"))) && u(`${g(e)}: enter up to eight exact, lowercase hosts, separated by commas, like cdn.example.com.`);
+function Y(e, a, r) {
+  (!Array.isArray(a) || !a.length || a.length > 8 || a.some((o) => typeof o != "string" || !V.test(o) || o !== o.toLowerCase() || o.endsWith(".invalid") || o.endsWith(".localhost"))) && u(`${g(e)}: enter up to eight exact, lowercase hosts, separated by commas, like cdn.example.com.`);
   const n = [...new Set(a)].sort();
   return n.map((o) => o.replaceAll(".", "[.]")).join("|").length > 850 && u(`${g(e)}: the allowed hosts are too long. Use fewer hosts.`), n.includes(new URL(r).hostname) || u(`${g(e)}: the allowed hosts must include the fallback host.`), n;
 }
@@ -79,22 +79,22 @@ const N = Object.freeze({
   braze: { name: "Braze", language: "Liquid", example: "{{custom_attribute.${brand_color}}}", types: ["color", "url", "text"] },
   customerio: { name: "Customer.io", language: "Liquid", example: "{{ customer.brand.primary_color }}", types: ["color", "url"] },
   sfmc: { name: "Salesforce Marketing Cloud", language: "AMPscript", example: "%%Brand Color%%", types: ["color", "url", "text"] }
-}), R = Object.keys(N), D = {
+}), R = Object.keys(N), E = {
   hubspot: "HubSpot doesn’t apply filters to contact properties in emails, so Builder can’t check a recipient’s value before it’s used.",
   marketo: "Marketo runs logic only in Email Script tokens, which live in Marketo rather than in the email, and its tokens can’t check a value."
 }, ue = {
   customerio: { text: "Customer.io’s two Liquid versions escape text differently, so Builder can’t write one safe check for both." }
-}, w = (e) => N[e]?.name || U[e] || (e === "html" ? "HTML" : e);
+}, w = (e) => N[e]?.name || z[e] || (e === "html" ? "HTML" : e);
 function ce(e, a) {
   const r = N[e];
-  return r ? r.types.includes(a) ? null : ue[e]?.[a] || `${r.name} can’t check this kind of value.` : D[e] ? D[e] : e === "html" || !e ? "HTML on its own has no recipient data." : `Builder doesn’t write recipient brand values for ${w(e)} yet.`;
+  return r ? r.types.includes(a) ? null : ue[e]?.[a] || `${r.name} can’t check this kind of value.` : E[e] ? E[e] : e === "html" || !e ? "HTML on its own has no recipient data." : `Builder doesn’t write recipient brand values for ${w(e)} yet.`;
 }
-const he = /^[^\x00-\x1f\x7f'"`{}%|\\<>$[\].]{1,80}$/, Y = /^[A-Za-z_][A-Za-z0-9_]*$/, Se = /* @__PURE__ */ new Set(["first_name", "last_name", "full_name", "email"]), me = /* @__PURE__ */ new Set(["customer", "journey", "trigger", "event"]), C = (e) => e.some((a) => T.has(a)), A = (e) => {
+const he = /^[^\x00-\x1f\x7f'"`{}%|\\<>$[\].]{1,80}$/, J = /^[A-Za-z_][A-Za-z0-9_]*$/, Se = /* @__PURE__ */ new Set(["first_name", "last_name", "full_name", "email"]), me = /* @__PURE__ */ new Set(["customer", "journey", "trigger", "event"]), M = (e) => e.some((a) => T.has(a)), A = (e) => {
   const a = String(e).trim();
-  return he.test(a) && !C([a]) ? a : null;
-}, E = (e, a = 6) => {
+  return he.test(a) && !M([a]) ? a : null;
+}, I = (e, a = 6) => {
   const r = String(e).split(".");
-  return r.length >= 2 && r.length <= a && r.every((n) => Y.test(n)) && !C(r) ? r : null;
+  return r.length >= 2 && r.length <= a && r.every((n) => J.test(n)) && !M(r) ? r : null;
 };
 function ge(e) {
   const a = [];
@@ -157,26 +157,26 @@ function be(e, a) {
   if (t.error) return { error: `${t.error} Use a single field, like ${n}.` };
   if (t.logic) return { error: `Use a single field, like ${n}. Filters and logic aren’t supported here.` };
   const i = t.reference.trim(), s = { error: `That isn’t a ${r.name} field. Use a single field, like ${n}.` };
-  if (e === "iterable") return i.length <= 160 && z.test(i) && !C(i.split(".")) ? { value: i } : s;
+  if (e === "iterable") return i.length <= 160 && W.test(i) && !M(i.split(".")) ? { value: i } : s;
   if (e === "klaviyo") {
     if (Se.has(i)) return { value: i };
-    const d = /^person((?:\s*\|\s*lookup:'[^']*'){1,6})$/.exec(i), l = d ? [...d[1].matchAll(/lookup:'([^']*)'/g)].map((h) => h[1]) : E(i, 7) || (A(i) ? [i] : null), S = l && (l[0] === "person" && !d ? l.slice(1) : l).map(A);
+    const d = /^person((?:\s*\|\s*lookup:'[^']*'){1,6})$/.exec(i), l = d ? [...d[1].matchAll(/lookup:'([^']*)'/g)].map((h) => h[1]) : I(i, 7) || (A(i) ? [i] : null), S = l && (l[0] === "person" && !d ? l.slice(1) : l).map(A);
     return S?.length && S.every(Boolean) ? { value: `person${S.map((h) => `|lookup:'${h}'`).join("")}` } : s;
   }
   if (e === "braze") {
     const d = /^custom_attribute\.\$\{([^{}]*)\}((?:\.[A-Za-z_][A-Za-z0-9_]*){0,5})$/.exec(i), l = /^\$\{([^{}]*)\}$/.exec(i);
     if (d || l) {
       const c = A((d || l)[1]);
-      return c ? { value: l && L.has(c) ? `\${${c}}` : `custom_attribute.\${${c}}${d ? d[2] : ""}` } : s;
+      return c ? { value: l && x.has(c) ? `\${${c}}` : `custom_attribute.\${${c}}${d ? d[2] : ""}` } : s;
     }
-    const S = E(i);
+    const S = I(i);
     if (S) return { value: `custom_attribute.\${${S[0]}}.${S.slice(1).join(".")}` };
     const h = A(i);
-    return h ? { value: L.has(h) ? `\${${h}}` : `custom_attribute.\${${h}}` } : s;
+    return h ? { value: x.has(h) ? `\${${h}}` : `custom_attribute.\${${h}}` } : s;
   }
   if (e === "customerio") {
     const d = i.split("."), l = me.has(d[0]) ? d : ["customer", ...d];
-    return l.length >= 2 && l.length <= 7 && l.every((S) => Y.test(S)) && !C(l) ? { value: l.join(".") } : s;
+    return l.length >= 2 && l.length <= 7 && l.every((S) => J.test(S)) && !M(l) ? { value: l.join(".") } : s;
   }
   return e === "sfmc" && /^[A-Za-z0-9_][A-Za-z0-9 _-]{0,99}$/.test(i) && !/\s$/.test(i) ? { value: i } : s;
 }
@@ -185,7 +185,7 @@ function pe(e) {
   const a = typeof e == "string" ? e.trim() : "";
   return a ? /["<>]/.test(a) ? { error: 'A merge tag here can’t contain " < or >, which would break the email’s HTML. Use single quotes inside it.' } : /[\x00-\x1f\x7f]/.test(a) ? { error: "Keep the merge tag on one line." } : a.length > v ? { error: `Keep the merge tag under ${v} characters.` } : { value: a } : { error: "Paste the merge tag as you use it, like #{{button_color | default: '000000'}}." };
 }
-const I = Object.keys(U);
+const F = Object.keys(z);
 function ye(e) {
   (!e || e.version !== 1 || e.provider !== "iterable" || !e.bindings || Array.isArray(e.bindings) || typeof e.bindings != "object") && u("Dynamic branding must use the Iterable binding format"), Object.keys(e.bindings).length > Object.keys(m).length && u("Too many dynamic brand values");
   const a = {};
@@ -193,9 +193,9 @@ function ye(e) {
     const o = Object.hasOwn(m, r) && m[r];
     (!o || !n || typeof n != "object") && u(`Unsupported dynamic brand value: ${r}`);
     const t = n.field;
-    (typeof t != "string" || t.length > 160 || !z.test(t) || t.split(".").some((d) => T.has(d))) && u(`${g(r)}: enter a profile field path, not a merge-tag expression.`);
-    const i = V(r, n.fallback), s = { field: t, fallback: i };
-    o === "url" && (s.allowedHosts = Z(r, n.allowedHosts, i)), a[r] = s;
+    (typeof t != "string" || t.length > 160 || !W.test(t) || t.split(".").some((d) => T.has(d))) && u(`${g(r)}: enter a profile field path, not a merge-tag expression.`);
+    const i = Z(r, n.fallback), s = { field: t, fallback: i };
+    o === "url" && (s.allowedHosts = Y(r, n.allowedHosts, i)), a[r] = s;
   }
   return { version: 1, provider: "iterable", bindings: a };
 }
@@ -205,14 +205,14 @@ function ke(e) {
   for (const [r, n] of Object.entries(e.bindings)) {
     const o = Object.hasOwn(m, r) && m[r];
     (!o || !n || typeof n != "object") && u(`Unsupported dynamic brand value: ${r}`);
-    const t = V(r, n.fallback), i = { fallback: t };
-    o === "url" && (i.allowedHosts = Z(r, n.allowedHosts, t));
+    const t = Z(r, n.fallback), i = { fallback: t };
+    o === "url" && (i.allowedHosts = Y(r, n.allowedHosts, t));
     const s = n.sources;
     (!s || typeof s != "object" || Array.isArray(s)) && u(`${g(r)}: add the field a platform reads it from, or switch it to Static.`);
-    const d = g(r), l = Object.keys(s).find((h) => !I.includes(h));
+    const d = g(r), l = Object.keys(s).find((h) => !F.includes(h));
     l && u(`${d}: Builder doesn’t export to ${w(l)}.`);
     const S = {};
-    for (const h of [...R, ...I.filter((c) => !R.includes(c))]) {
+    for (const h of [...R, ...F.filter((c) => !R.includes(c))]) {
       if (!Object.hasOwn(s, h)) continue;
       const c = s[h], b = w(h);
       (!c || typeof c != "object") && u(`${d}: ${b} needs a merge tag or a field.`);
@@ -234,7 +234,7 @@ function ke(e) {
 function Ne(e) {
   return e && typeof e == "object" && e.version === 2 ? ke(e) : ye(e);
 }
-function ze(e) {
+function Ye(e) {
   if (e == null) return { version: 2, bindings: {} };
   const a = Ne(e);
   return a.version === 2 ? a : { version: 2, bindings: Object.fromEntries(Object.entries(a.bindings).map(([r, { field: n, fallback: o, allowedHosts: t }]) => [r, { fallback: o, ...t ? { allowedHosts: t } : {}, sources: { iterable: { field: n } } }])) };
@@ -243,13 +243,13 @@ function Ae(e, a) {
   const r = P(a);
   return r && m[r] === "color" ? G(e, r) : a;
 }
-const We = (e) => !!P(e) && m[P(e)] === "color";
-function F(e, a) {
+const Je = (e) => !!P(e) && m[P(e)] === "color";
+function H(e, a) {
   if (typeof e == "string" && e.startsWith("$tokens.")) {
     const r = e.slice(8), n = G(a, r), o = (t, i) => a?.dynamic_branding?.bindings?.[i] ? `$tokens.${i}` : Array.isArray(t) ? t.map((s, d) => o(s, `${i}.${d}`)) : t && typeof t == "object" ? Object.fromEntries(Object.entries(t).map(([s, d]) => [s, o(d, `${i}.${s}`)])) : t;
     return o(n, r);
   }
-  return Array.isArray(e) ? e.map((r) => F(r, a)) : e && typeof e == "object" ? Object.fromEntries(Object.entries(e).map(([r, n]) => [r, F(n, a)])) : e;
+  return Array.isArray(e) ? e.map((r) => H(r, a)) : e && typeof e == "object" ? Object.fromEntries(Object.entries(e).map(([r, n]) => [r, H(n, a)])) : e;
 }
 const g = (e) => ({
   "color.primary": "Primary color",
@@ -282,26 +282,26 @@ const g = (e) => ({
   Georgia: "Georgia, 'Times New Roman', serif",
   "Times New Roman": "'Times New Roman', Times, serif",
   "Courier New": "'Courier New', Courier, monospace"
-}, Ce = { s: "Sans serif", r: "Serif", d: "Display", h: "Handwriting", m: "Monospace" }, Me = { s: "Arial", r: "Georgia", d: "Arial", h: "Georgia", m: "Courier New" };
+}, Me = { s: "Sans serif", r: "Serif", d: "Display", h: "Handwriting", m: "Monospace" }, Ce = { s: "Arial", r: "Georgia", d: "Arial", h: "Georgia", m: "Courier New" };
 let we;
 const Oe = () => we ||= new Map(Pe.map((e, a) => {
   const [r, n, o] = e.split("|");
-  return [r, { family: r, category: Ce[n], fallback: Me[n], weights: [...o].map((t) => Number(t) * 100), rank: a }];
-})), M = (e) => Oe().get(e) || null, B = (e) => Object.hasOwn(O, e), Be = ["Helvetica", "Arial", "Helvetica Neue", "Arial Black", "Impact", "Verdana", "Tahoma", "Trebuchet MS", "Segoe UI", "Roboto", "Geneva", "Georgia", "Times New Roman", "Times", "Courier New", "Courier", "sans-serif", "serif", "monospace", "system-ui"];
+  return [r, { family: r, category: Me[n], fallback: Ce[n], weights: [...o].map((t) => Number(t) * 100), rank: a }];
+})), C = (e) => Oe().get(e) || null, B = (e) => Object.hasOwn(O, e), Be = ["Helvetica", "Arial", "Helvetica Neue", "Arial Black", "Impact", "Verdana", "Tahoma", "Trebuchet MS", "Segoe UI", "Roboto", "Geneva", "Georgia", "Times New Roman", "Times", "Courier New", "Courier", "sans-serif", "serif", "monospace", "system-ui"];
 new Map(Be.map((e) => [e.toLowerCase(), e]));
-const Ve = (e) => typeof e == "string" && (B(e) || !!M(e)), Te = (e) => /^[A-Za-z][A-Za-z0-9-]*$/.test(e) ? e : `'${e}'`;
-function Ze(e, a) {
+const qe = (e) => typeof e == "string" && (B(e) || !!C(e)), Te = (e) => /^[A-Za-z][A-Za-z0-9-]*$/.test(e) ? e : `'${e}'`;
+function Xe(e, a) {
   if (B(e)) return O[e];
-  const r = M(e);
+  const r = C(e);
   return r ? `${Te(e)}, ${O[B(a) ? a : r.fallback]}` : null;
 }
-function Ye(e, a = [400, 700]) {
-  const r = M(e);
+function Qe(e, a = [400, 700]) {
+  const r = C(e);
   if (!r) return null;
   const n = (t) => r.weights.reduce((i, s) => Math.abs(s - t) < Math.abs(i - t) ? s : i, r.weights[0]), o = [...new Set(a.map(n))].sort((t, i) => t - i);
   return `https://fonts.googleapis.com/css2?family=${encodeURIComponent(e).replace(/%20/g, "+")}:wght@${o.join(";")}&display=swap`;
 }
-function Je(e) {
+function ea(e) {
   const a = /* @__PURE__ */ new Set(), r = (n) => {
     if (!n || typeof n != "object") return;
     if (Array.isArray(n)) {
@@ -309,46 +309,46 @@ function Je(e) {
       return;
     }
     const o = n.text_style?.fontFamily;
-    typeof o == "string" && M(o) && a.add(o);
+    typeof o == "string" && C(o) && a.add(o);
     for (const t of Object.values(n)) t && typeof t == "object" && r(t);
   };
   for (const n of e?.blocks || []) r(n.fields);
   return [...a];
 }
-const Ge = { fontWeight: ["normal", "bold"], fontStyle: ["normal", "italic"], textDecoration: ["none", "underline"], textTransform: ["none", "uppercase", "lowercase", "capitalize"], textAlign: ["left", "center", "right", "justify"], direction: ["ltr", "rtl"], buttonWidth: ["auto", "full"] }, J = ["paddingTop", "paddingRight", "paddingBottom", "paddingLeft"], Le = { innerPaddingY: [4, 30], innerPaddingX: [0, 60] }, xe = ["boxBorderStyle", "boxBorderWidth", "boxBorderColor", "boxPaddingY", "boxPaddingX"];
-[...xe, ...J, ...Object.keys(Le), ...Object.keys(Ge)];
-const qe = ["textAlign", "imageWidth", "borderRadius", ...J, "showOn", "plated"], Xe = [16, 1200];
-function Qe(e = {}, a = null, r = null) {
+const Ge = { fontWeight: ["normal", "bold"], fontStyle: ["normal", "italic"], textDecoration: ["none", "underline"], textTransform: ["none", "uppercase", "lowercase", "capitalize"], textAlign: ["left", "center", "right", "justify"], direction: ["ltr", "rtl"], buttonWidth: ["auto", "full"] }, L = ["paddingTop", "paddingRight", "paddingBottom", "paddingLeft"], Le = { innerPaddingY: [4, 30], innerPaddingX: [0, 60] }, xe = ["boxBorderStyle", "boxBorderWidth", "boxBorderColor", "boxPaddingY", "boxPaddingX"];
+[...xe, ...L, ...Object.keys(Le), ...Object.keys(Ge)];
+const De = ["textAlign", "imageWidth", "borderRadius", ...L, "showOn", "plated"], Re = [...L, "showOn"], Ee = ["text", "button", "image", "timer", "poll", "nps", "rating"], Ie = ["timer", "poll", "nps", "rating"], aa = (e, a, r) => e === "image" ? De.includes(a) && r !== "justify" : Ie.includes(e) ? Re.includes(a) : Ee.includes(e), ra = [16, 1200];
+function na(e = {}, a = null, r = null) {
   if (!e.boxBorderStyle && e.boxPaddingY === void 0 && e.boxPaddingX === void 0) return "";
   const n = Ae(r, e.boxBorderColor) || a;
   return `display:inline-block;${e.boxBorderStyle ? `border:${e.boxBorderWidth ?? 1}px ${e.boxBorderStyle} ${/^#[0-9a-f]{6}$/i.test(n || "") ? n : "currentColor"};` : ""}padding:${e.boxPaddingY ?? 10}px ${e.boxPaddingX ?? 20}px;`;
 }
-const H = q, Re = { id: "text", kind: "select", text: "text", image: "image", label: "text", url: "link", height: "number" }, De = (e, a) => Object.prototype.hasOwnProperty.call(e, a), _ = (e) => e !== null && typeof e == "object" && !Array.isArray(e), Ee = (e) => structuredClone(e);
-function ve(e) {
+const _ = q, ve = { id: "text", kind: "select", text: "text", image: "image", label: "text", url: "link", height: "number" }, Fe = (e, a) => Object.prototype.hasOwnProperty.call(e, a), K = (e) => e !== null && typeof e == "object" && !Array.isArray(e), He = (e) => structuredClone(e);
+function _e(e) {
   const a = /^ueds_layout_([1-6])$/.exec(e?.key || "")?.[1];
   if (!a || !Array.isArray(e.fields)) return [];
   const r = e.fields.filter((o) => /^column_\d+$/.test(o?.key || ""));
   if (r.length !== Number(a)) return [];
   const n = Array.from({ length: Number(a) }, (o, t) => r.find((i) => i.key === `column_${t + 1}`));
   return n.some((o) => {
-    if (!o || o.type !== "list" || o.max_items !== 12 || !Array.isArray(o.item_fields) || Object.entries(Re).some(([s, d]) => o.item_fields.filter((l) => l.key === s && l.type === d).length !== 1)) return !0;
+    if (!o || o.type !== "list" || o.max_items !== 12 || !Array.isArray(o.item_fields) || Object.entries(ve).some(([s, d]) => o.item_fields.filter((l) => l.key === s && l.type === d).length !== 1)) return !0;
     const t = o.item_fields.find((s) => s.key === "kind").options, i = Array.isArray(t) ? t.map((s) => typeof s == "object" ? s?.value : s) : [];
-    return i.length !== H.length || H.some((s) => !i.includes(s));
+    return i.length !== _.length || _.some((s) => !i.includes(s));
   }) ? [] : n;
 }
-function ea(e, a = {}) {
-  const r = ve(e);
-  if (!r.length || !_(a)) return [];
-  const n = [], o = /* @__PURE__ */ new Set(), t = (s) => typeof s != "string" || !s.trim() || s.length > 100 || s !== s.trim() || o.has(s) ? !1 : (o.add(s), !0), i = (s, d = !1) => Array.isArray(s) && s.length <= 12 && s.every((l) => !_(l) || !X.includes(l.kind) || !t(l.id) ? !1 : Q.includes(l.kind) ? d && ee(l.kind) || ae(l.kind, l.content).errors.length ? !1 : l.kind !== "nested" || l.content.columns.every((h) => t(h.id) && i(h.items, !0)) : !0);
+function oa(e, a = {}) {
+  const r = _e(e);
+  if (!r.length || !K(a)) return [];
+  const n = [], o = /* @__PURE__ */ new Set(), t = (s) => typeof s != "string" || !s.trim() || s.length > 100 || s !== s.trim() || o.has(s) ? !1 : (o.add(s), !0), i = (s, d = !1) => Array.isArray(s) && s.length <= 12 && s.every((l) => !K(l) || !X.includes(l.kind) || !t(l.id) ? !1 : Q.includes(l.kind) ? d && ee(l.kind) || ae(l.kind, l.content).errors.length ? !1 : l.kind !== "nested" || l.content.columns.every((h) => t(h.id) && i(h.items, !0)) : !0);
   for (const s of r) {
-    const d = De(a, s.key) && a[s.key] !== void 0 ? a[s.key] : s.default ?? [];
+    const d = Fe(a, s.key) && a[s.key] !== void 0 ? a[s.key] : s.default ?? [];
     if (!i(d)) return [];
-    n.push({ key: s.key, field: s, items: Ee(d) });
+    n.push({ key: s.key, field: s, items: He(d) });
   }
   return n;
 }
-const f = 120, Ie = 40, Fe = Object.freeze(["square", "edge", "sections"]), He = 12, _e = Object.freeze({ desktop: 16, phone: 12 }), y = (e, a) => Number.isInteger(e) && e >= 0 && e <= a ? e : null;
-function je(e) {
+const f = 120, Ke = 40, je = Object.freeze(["square", "edge", "sections"]), $e = 12, Ue = Object.freeze({ desktop: 16, phone: 12 }), y = (e, a) => Number.isInteger(e) && e >= 0 && e <= a ? e : null;
+function ze(e) {
   if (e == null) return { value: null };
   if (typeof e != "object" || Array.isArray(e)) return { value: null, error: "Space above must be a number of pixels." };
   const a = y(e.desktop, f);
@@ -357,24 +357,24 @@ function je(e) {
   const r = y(e.phone, f);
   return r === null ? { value: null, error: `Space above on phones must be a whole number of pixels from 0 to ${f}.` } : { value: { desktop: a, phone: r } };
 }
-function aa(e = {}) {
-  const a = e.layout || {}, r = Fe.includes(a.corners) ? a.corners : "square", n = y(a.section_gap, f), o = y(a.section_gap_mobile, f), t = r === "sections" ? _e : null;
+function sa(e = {}) {
+  const a = e.layout || {}, r = je.includes(a.corners) ? a.corners : "square", n = y(a.section_gap, f), o = y(a.section_gap_mobile, f), t = r === "sections" ? Ue : null;
   let i = n === null && o === null ? null : { desktop: n ?? t?.desktop ?? 0, phone: o ?? n };
   !i && t && (i = { ...t });
-  const s = y(a.corner_radius, Ie) ?? He;
+  const s = y(a.corner_radius, Ke) ?? $e;
   return { space: i, corners: r, radius: s };
 }
-function ra(e, a, r) {
+function ta(e, a, r) {
   if (a === 0) return null;
-  const n = je(e?.spaceAbove).value;
+  const n = ze(e?.spaceAbove).value;
   return n ? { desktop: n.desktop, phone: n.phone ?? n.desktop } : r.space;
 }
-const Ke = Object.freeze(["top", "right", "bottom", "left"]), na = Object.freeze({ top: "t", right: "r", bottom: "b", left: "l" }), j = (e) => e.charAt(0).toUpperCase() + e.slice(1);
-function K(e, a) {
+const We = Object.freeze(["top", "right", "bottom", "left"]), ia = Object.freeze({ top: "t", right: "r", bottom: "b", left: "l" }), j = (e) => e.charAt(0).toUpperCase() + e.slice(1);
+function $(e, a) {
   if (e == null) return { sides: {} };
   if (typeof e != "object" || Array.isArray(e)) return { error: `${j(`${a}padding`)} must be a number of pixels for each side.` };
   const r = {};
-  for (const n of Ke) {
+  for (const n of We) {
     if (e[n] === void 0 || e[n] === null) continue;
     const o = y(e[n], f);
     if (o === null) return { error: `${j(`${a}${n} padding`)} must be a whole number of pixels from 0 to ${f}.` };
@@ -382,45 +382,47 @@ function K(e, a) {
   }
   return { sides: r };
 }
-function oa(e) {
+function la(e) {
   if (e == null) return { value: null };
   if (typeof e != "object" || Array.isArray(e)) return { value: null, error: "Padding must be a number of pixels for each side." };
-  const a = K(e, "");
+  const a = $(e, "");
   if (a.error) return { value: null, error: a.error };
-  const r = K(e.phone, "phone ");
+  const r = $(e.phone, "phone ");
   if (r.error) return { value: null, error: r.error };
   const n = { ...a.sides, ...Object.keys(r.sides).length ? { phone: r.sides } : {} };
   return { value: Object.keys(n).length ? n : null };
 }
-const sa = (e) => e?.editing?.locked === !0;
+const da = (e) => e?.editing?.locked === !0;
 export {
   m as B,
   le as D,
-  Xe as I,
-  qe as L,
-  Ke as P,
-  na as S,
-  je as a,
-  sa as b,
-  oa as c,
-  ze as d,
-  F as e,
+  ra as I,
+  We as P,
+  Ee as S,
+  ze as a,
+  da as b,
+  la as c,
+  Ye as d,
+  H as e,
   ce as f,
-  Ye as g,
+  Qe as g,
   P as h,
   oe as i,
   G as j,
-  Ve as k,
-  ea as l,
+  qe as k,
+  oa as l,
   B as m,
-  We as n,
-  Ze as o,
-  x as p,
-  aa as q,
+  Je as n,
+  Xe as o,
+  aa as p,
+  D as q,
   Ae as r,
-  Ue as s,
-  Qe as t,
-  ra as u,
-  Je as v,
-  M as w
+  Ze as s,
+  na as t,
+  Ie as u,
+  sa as v,
+  ta as w,
+  ia as x,
+  ea as y,
+  C as z
 };

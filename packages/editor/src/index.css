@@ -296,3 +296,12 @@ dialog.ui-dialog:has(.eds-zembula-frame) { width: min(1200px, calc(100vw - 48px)
 }
 .eds-update-banner { display: flex; align-items: center; gap: 12px; padding: 10px 24px; border-bottom: 1px solid #BAE0FD; background: #F0F8FF; color: #0B3A5C; font-size: 13px; line-height: 18px; }
 .eds-update-banner > span { flex: 1; min-width: 0; }
+
+/* Builder review surfaces are application chrome. Never inject into email frames. */
+:is(.eds-share-menu, .eds-review-decision, .eds-export-review) :is(button, a, select, textarea):focus-visible {
+  outline: 2px solid var(--primary-pressed);
+  outline-offset: 2px;
+}
+.eds-export-review .ui-dialog-foot { flex-wrap: wrap; }
+.eds-export-review .ui-dialog-desc, .eds-review-decision { overflow-wrap: anywhere; }
+.eds-review-decision [aria-pressed]:disabled { cursor: not-allowed; color: var(--text-disabled); }

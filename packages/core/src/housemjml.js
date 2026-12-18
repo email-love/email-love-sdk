@@ -27,6 +27,7 @@ import { assertNoMjmlIncludes } from './safeMjml.js'
 import { GLOBAL_CSS, OUTLINE_RAW, ROOT_RAW, COLOR_SCHEME_RAW, mobileRules, darkRules, darkButtonRules, isDefaultDarkButtonPair } from './housecss.js'
 import { rowCell, pictureRow } from './rowCell.js'
 import { SWAP, SWAPPED, swapRules } from './darkLogoSwap.js'
+import { hasTimer, timersOnGround } from './darkTimer.js'
 import { hex6, isLightGround, darkGround, darkInk, darkLine, darkButton, buttonInDark, outlineColor, isWhite, painted, darkSheet, colourLead, COLOUR_LEAD, DARK_GLYPH } from './darkByColour.js'
 import { EMPTY_PART } from './edsOptionalParts.mjs'
 
@@ -291,6 +292,9 @@ function colourWords(h, color, content, ground, ctx, { light = ctx.groundLight, 
   for (const m of String(content || '').matchAll(INLINE_INK)) own.add(m[1])
   for (const written of own) sheet.add(`.${h} [style*="${written}"]`, 'color', darkInk(written, ground, dark) || (ink ? written : null), { twin: false })
   if (/<a\b/i.test(String(content || ''))) sheet.add([`.${h} a[href]`, `.${h} a[href] *`], 'color', darkInk(null, ground, dark, { link: true }))
+  // A rating's stars are links, but their color is a picture's: theirs, not the link color (edsAnswers.mjs renderRating).
+  const star = /class="eds-star"[^>]*>\s*<a\b[^>]*?[\s";]color:\s*(#[0-9a-f]{6})/i.exec(String(content || ''))?.[1]
+  if (star) sheet.add(`.${h} .eds-star a[href]`, 'color', darkInk(star, ground, dark, { need: 3 }) || star)
   // An icon list's cards (inline colours in its words): see-through on the dark background, their words light.
   if (/class="lc"/.test(String(content || ''))) {
     sheet.add(`.${h} .lc`, 'background-color', 'transparent')
@@ -760,6 +764,11 @@ function normaliseNode(node, ctx) {
   // Dark mode by colour: this element's own background, then what sits on it.
   let groundDark = ctx.groundDark, groundLight = ctx.groundLight, nested = ctx.nested
   const picture = ctx.picture || (!!ctx.colour && (t === 'mj-wrapper' || t === 'mj-section') && !!a['background-url'])
+  // A Timer block's pictures are drawn for the background they're on (darkTimer.js), before its words get their rules.
+  if (ctx.colour && t === 'mj-text' && hasTimer(content)) {
+    const own = picture ? { has: false } : ownGround(a['container-background-color'], ctx)
+    content = timersOnGround(content, { h, sheet: ctx.colour.sheet, dark: ctx.colour.dark, light: own.has ? own.light : picture ? null : groundLight, ground: own.has ? own.ground : picture ? null : groundDark })
+  }
   if (cm && !picture) {
     const { dark, sheet } = cm
     if (t === 'mj-wrapper' || t === 'mj-section') {

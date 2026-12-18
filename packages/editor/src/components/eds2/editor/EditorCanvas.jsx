@@ -22,9 +22,13 @@ import { ComponentIcon, COMPONENT_ICON_URI } from './componentIcon'
 import SectionImageButton from './SectionImageButton'
 import { EMPTY_STATE_STYLE, decorateEmptyStates } from './canvasEmptyStates'
 import { blockImages, decorativeLookup } from '../canvas/imagesBlocked'
+import { leaveTyping } from '../canvas/canvasView'
+import { keepTimersCounting } from '../canvas/timersCounting'
+import { showTimersEnded } from '../canvas/timersEnded'
+import { showImagesAfter } from '../canvas/imagesAfter'
 import { clearAiImages, paintAiImages } from '../canvas/aiImageLayer'
 import { countCanvas, timeCanvas } from './canvasStats'
-import { byBlockId, changedValues, memoPerBlock, syncInputs, syncPlan } from './canvasSync'
+import { byBlockId, changedValues, drawnState, memoPerBlock, syncInputs, syncPlan } from './canvasSync'
 import { stableHouseClasses } from './stableClasses'
 import './editor-canvas.css'
 import { frameColorScheme } from '../../../../../core/src/edsFrameColorScheme.mjs'
@@ -44,26 +48,31 @@ const itemAddress = element => {
 }
 
 const COMPONENT_LABEL_STYLE = `.eds-canvas-module[data-eds-component][data-eds-row-hover="label"]::before { padding-left:calc(27px * var(--eds-ui, 1)); background:#9747FF url("${COMPONENT_ICON_URI}") no-repeat calc(9px * var(--eds-ui, 1)) center / calc(12px * var(--eds-ui, 1)); }`
-const COMMENT_PIN_STYLE = '.eds-comment-pins { position:absolute; top:10px; left:10px; z-index:7; display:flex; padding:0; border:0; background:none; cursor:pointer; } .eds-comment-pins span { display:inline-flex; align-items:center; justify-content:center; width:26px; height:26px; margin-left:-8px; border-radius:50%; border:2px solid #fff; color:#fff; font:700 10px/1 Inter,Arial,sans-serif; box-shadow:0 2px 6px rgba(0,0,0,.25); } .eds-comment-pins span:first-child { margin-left:0; } .eds-comment-pins:hover span, .eds-comment-pins:focus-visible span { box-shadow:0 0 0 2px #18A0FB, 0 2px 6px rgba(0,0,0,.25); } .eds-comment-pins:focus-visible { outline:none; }'
+// The same pins as the board's (canvas.css), in the section's top right corner. --eds-ui keeps them one size on screen at any zoom.
+const COMMENT_PIN_STYLE = '.eds-comment-pins { position:absolute; top:calc(6px * var(--eds-ui, 1)); right:calc(6px * var(--eds-ui, 1)); z-index:7; display:flex; gap:4px; transform:scale(var(--eds-ui, 1)); transform-origin:right top; } .eds-comment-pins button { display:inline-flex; align-items:center; justify-content:center; width:30px; height:30px; padding:0; border:2px solid #fff; border-radius:50% 50% 50% 4px; background:#0A79CC; color:#fff; font:650 13px/1 Inter,Arial,sans-serif; letter-spacing:0; box-shadow:0 2px 4px rgba(0,0,0,.28); cursor:pointer; } .eds-comment-pins button.is-team { width:38px; border-radius:7px 7px 7px 2px; background:#3F3F46; } .eds-comment-pins button:hover { filter:brightness(1.12); } .eds-comment-pins button.is-open, .eds-comment-pins button:focus-visible { outline:none; box-shadow:0 0 0 4px rgba(24,160,251,.4); }'
 
 /** Commenters' avatars on a module, whichever panel is open (like Figma's pins). A click opens the Comments panel at that block. */
-function paintCommentPins(el, people, onOpen) {
+const PIN_LOCK = '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="18" height="11" x="3" y="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>'
+function paintCommentPins(el, marks, onOpen) {
   el.querySelector(':scope > .eds-comment-pins')?.remove()
-  if (!people?.length) return
-  const pins = el.ownerDocument.createElement('button')
-  pins.type = 'button'
+  if (!marks?.length) return
+  const doc = el.ownerDocument, frame = doc.defaultView?.frameElement
+  const scale = frame ? frame.getBoundingClientRect().width / (frame.clientWidth || 1) : 1
+  if (scale > 0) doc.documentElement.style.setProperty('--eds-ui', String(Math.round(1000 / scale) / 1000))
+  const pins = doc.createElement('div')
   pins.className = 'eds-comment-pins'
   pins.setAttribute('data-eds-comment-pins', '')
-  pins.setAttribute('aria-label', `Comments from ${people.map(person => person.name).join(', ')}`)
-  pins.title = 'Open comments'
-  for (const person of people.slice(0, 3)) {
-    const dot = el.ownerDocument.createElement('span')
-    dot.textContent = person.initials
-    dot.style.background = person.color
-    pins.appendChild(dot)
+  for (const mark of marks) {
+    const pin = doc.createElement('button')
+    pin.type = 'button'
+    pin.className = [!mark.number && 'is-team', mark.open && 'is-open'].filter(Boolean).join(' ')
+    pin.setAttribute('aria-label', `${mark.number ? `Comment ${mark.number}` : 'Team comment'} by ${mark.name}`)
+    if (mark.number) pin.textContent = mark.number
+    else pin.innerHTML = PIN_LOCK
+    pin.addEventListener('pointerdown', event => event.stopPropagation())
+    pin.addEventListener('click', event => { event.preventDefault(); event.stopPropagation(); onOpen?.(mark.id) })
+    pins.appendChild(pin)
   }
-  pins.addEventListener('pointerdown', event => event.stopPropagation())
-  pins.addEventListener('click', event => { event.preventDefault(); event.stopPropagation(); onOpen?.() })
   el.appendChild(pins)
 }
 const DROP_CAP = 'position:absolute;top:50%;width:8px;height:8px;margin-top:-4px;box-sizing:border-box;border-radius:50%;background:#fff;border:2px solid #18A0FB'
@@ -141,6 +150,24 @@ function chooseImageFile(done) {
   input.addEventListener('cancel', () => input.remove(), { once: true })
   document.body.appendChild(input)
   input.click()
+}
+
+/** One of the board's views of this frame while it's on: show(document) → stop(). The frame can be replaced; follow it. */
+function useFrameView(editorRef, on, show) {
+  useEffect(() => {
+    if (!on) return
+    let frameDocument = null, stop = null
+    const attach = () => {
+      const next = editorRef.current?.frameDocument?.()
+      if (!next?.body || next === frameDocument) return
+      stop?.()
+      frameDocument = next
+      stop = show(next)
+    }
+    attach()
+    const timer = setInterval(attach, 1000)
+    return () => { clearInterval(timer); stop?.() }
+  }, [on])
 }
 
 /**
@@ -400,8 +427,11 @@ export default function EditorCanvas(props) {
     editor.defineSection({
       defaults: sectionValues([{ id: 'default', name: 'Email module' }])[0],
       setup() {
+        const state = typing => drawnState({ html: this.drawnHtml, structure: this.localStructure },
+          { html: this.section.get('previewHtml'), structure: this.section.get('edsLocalStructure'), local: this.section.get('edsLocal') }, typing)
+        this.watch(['edsLocalStructure'], () => { this.localStructure = state(false).structure })
         this.watch(['previewHtml', 'movable'], () => {
-          if (this.inlineController?.isEditing?.() && !propsRef.current.readOnly && (!this.section.get('edsLocal') || this.localStructure === this.section.get('edsLocalStructure'))) this.renderPending = true
+          if (state(this.inlineController?.isEditing?.() && !propsRef.current.readOnly).waits) this.renderPending = true
           else this.render()
         })
       },
@@ -468,13 +498,14 @@ export default function EditorCanvas(props) {
         },
       },
       draw() {
-        const restoreField = this.inlineController?.isEditing?.() ? this.inlineController?.activeField?.() : null
+        const typing = this.inlineController?.typing?.() || null
         this.inlineController?.destroy?.()
         this.el.removeAttribute('data-eds-text-editing')
         this.cleanupContent?.()
         this.renderPending = false
         this.el.innerHTML = this.section.get('previewHtml') || ''
         decorateEmptyStates(this.el)
+        this.drawnHtml = this.section.get('previewHtml')
         this.el.classList.add('eds-canvas-module')
         // Rows take dropped content; pre-built components keep their own layout.
         const shown = propsRef.current.blocks.find(block => block.id === this.section.get('edsBlockId'))
@@ -482,7 +513,7 @@ export default function EditorCanvas(props) {
         const isRow = LAYOUT_KEY.test(shown?.component || '')
         this.el.toggleAttribute('data-eds-component', !isRow)
         this.el.setAttribute('data-eds-label', isRow ? 'Row' : `Component: ${shown?.name || 'Pre-built'}`)
-        paintCommentPins(this.el, propsRef.current.commentMarks?.[this.section.get('edsBlockId')], () => propsRef.current.onOpenComments?.(this.section.get('edsBlockId')))
+        paintCommentPins(this.el, propsRef.current.commentMarks?.[this.section.get('edsBlockId')], id => propsRef.current.onOpenComments?.(id))
         const bindingRevision = this.bindingRevision = (this.bindingRevision || 0) + 1
         binding.pending++
         // A section is drawn before it is placed in the frame. Bind only once it is
@@ -533,7 +564,7 @@ export default function EditorCanvas(props) {
             getBrandColors: () => propsRef.current.brandColors || [],
             getSpecialLinks: () => propsRef.current.specialLinks?.() || [],
           })
-          if (restoreField) this.inlineController.focusField(restoreField.block, restoreField.path)
+          if (typing) this.inlineController.focusField(typing.block, typing.path, typing)
           // An empty picture's Upload button, and an image file dropped on it, go through the editor's own upload.
           for (const empty of this.el.querySelectorAll('[data-eds-image-empty]')) {
             const address = itemAddress(empty.closest(ITEM_SELECTOR))
@@ -566,7 +597,8 @@ export default function EditorCanvas(props) {
             const key = `${blockId}:${column}:${index}`
             item.setAttribute('data-eds-content-host', '')
             item.setAttribute('data-eds-content-key', key)
-            const select = () => propsRef.current.onLayoutSelect?.(blockId, column, index)
+            // Called from the handle, whose press is cancelled: a setting being typed is left first, so it's saved.
+            const select = () => { leaveTyping(); propsRef.current.onLayoutSelect?.(blockId, column, index) }
             const label = `Move content ${index + 1} in ${column.includes('.content.') ? 'nested column' : column.replace('_', ' ')}`
             const title = stays || propsRef.current.contentHandleTitle || 'Drag within this row. Click for move controls.'
             if (stays) {
@@ -887,6 +919,9 @@ export default function EditorCanvas(props) {
         // A section redrawn just now binds its words in a moment, and asks for them then (once for all of them).
         if (!binding.pending) syncWords()
         selectModel()
+        if (rendered && projection.status === 'ready' && !current.readOnly && current.html && frameDoc?.body) {
+          current.onPreviewReady?.()
+        }
         setError(projection.error); setWaiting(projection.status === 'pending')
         setUnpainted(projection.status === 'pending' && current.blocks.some(block => !locals.get(block.id) && !projection.map.get(block.id)))
         measure()
@@ -1111,23 +1146,13 @@ export default function EditorCanvas(props) {
     if (plan === 'document') syncRef.current()
     else if (plan === 'words') syncWordsRef.current()
   }, [props])
-  // The board's images blocked preview (canvas/imagesBlocked.js): drawn over this frame, never into the modules,
-  // so editing works as usual and nothing reaches the document. The frame can be replaced; follow it.
-  useEffect(() => {
-    if (!props.imagesBlocked) return
-    let frameDocument = null, stop = null
-    const isDecorative = img => decorativeLookup(propsRef.current.blocks, propsRef.current.fieldMap)(img)
-    const attach = () => {
-      const next = editorRef.current?.frameDocument?.()
-      if (!next?.body || next === frameDocument) return
-      stop?.()
-      frameDocument = next
-      stop = blockImages(next, { isDecorative })
-    }
-    attach()
-    const timer = setInterval(attach, 1000)
-    return () => { clearInterval(timer); stop?.() }
-  }, [props.imagesBlocked])
+  // The board's views of this frame, never in the modules, so editing works as usual and nothing reaches the document:
+  // images blocked (canvas/imagesBlocked.js), timers as they are when they end (canvas/timersEnded.js), and images as they
+  // are after the date they change on (canvas/imagesAfter.js), drawn again when another new image is chosen.
+  useFrameView(editorRef, !!props.imagesBlocked, doc => blockImages(doc, { isDecorative: img => decorativeLookup(propsRef.current.blocks, propsRef.current.fieldMap)(img) }))
+  useFrameView(editorRef, !props.timersEnded, keepTimersCounting)
+  useFrameView(editorRef, !!props.timersEnded, showTimersEnded)
+  useFrameView(editorRef, props.imagesAfter?.length ? JSON.stringify(props.imagesAfter) : '', doc => showImagesAfter(doc, propsRef.current.imagesAfter || [], () => propsRef.current.fieldMap))
   // AI images (canvas/aiImageLayer.js): the pictures a draft is getting, drawn over their placeholders, never into the
   // email. Repainted as the email moves under them; the frame can be replaced, so it's found each time.
   const aiImagesRef = useRef(null)
@@ -1152,9 +1177,9 @@ export default function EditorCanvas(props) {
   useEffect(() => {
     for (const model of editorRef.current?.sections() || []) {
       const el = model.el
-      if (el) paintCommentPins(el, props.commentMarks?.[model.get('edsBlockId')], () => propsRef.current.onOpenComments?.(model.get('edsBlockId')))
+      if (el) paintCommentPins(el, props.commentMarks?.[model.get('edsBlockId')], id => propsRef.current.onOpenComments?.(id))
     }
-  }, [props.commentMarks, html])
+  }, [props.commentMarks, html, props.viewVersion])
   useEffect(() => {
     const ref = props.layerRevealRef
     if (ref) ref.current = (id, path) => {
@@ -1286,6 +1311,7 @@ export default function EditorCanvas(props) {
       if (stays) { current.onContentStays?.(stays); return null }
       // The press on the handle is cancelled, so typing has to end here for the row to move cleanly.
       editorRef.current?.frameDocument?.()?.activeElement?.closest?.('[contenteditable]')?.blur()
+      leaveTyping() // and a setting being typed is saved
       return { id, ids: cloneIds(current.blocks) }
     },
     targetAt: (event, source) => {
@@ -1391,6 +1417,7 @@ export default function EditorCanvas(props) {
       {selectionBox.type !== 'row' && <button type="button" onPointerDown={event => event.preventDefault()} onClick={() => {
         // Leaving the text first, or its focus would keep typing in the row the chip just selected.
         editorRef.current?.frameDocument?.()?.activeElement?.closest?.('[contenteditable]')?.blur()
+        leaveTyping() // a setting being typed is left the same way, so it's saved
         props.onSelectLayer?.(selected, null)
       }} title="Select the row (Esc)">Row</button>}
       {selectionBox.type === 'row' && prebuilt && <ComponentIcon size={12} />}

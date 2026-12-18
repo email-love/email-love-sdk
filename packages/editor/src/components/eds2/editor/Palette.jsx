@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { GripVertical, Layers, Lock, Search, Type, Image, RectangleHorizontal, Minus, MoveVertical, Share2, Table2, LayoutPanelTop, Code2, Zap, ChevronDown, GalleryHorizontal, ListCollapse, Menu } from 'lucide-react'
+import { GripVertical, Layers, Lock, Search, Type, Image, RectangleHorizontal, Minus, MoveVertical, Share2, Table2, LayoutPanelTop, Code2, Zap, ChevronDown, GalleryHorizontal, ListCollapse, Menu, Timer, ListChecks, Gauge, Star } from 'lucide-react'
 import { useBlockDrag } from '../studio/useBlockDrag'
 import { ComponentIcon } from './componentIcon'
 import { inComponentList } from '../../../utils/componentList'
@@ -122,7 +122,7 @@ export const categoryOf = (c) => {
 
 // A tile's name inside a sentence ("Drag text into…"): lower case, but a name in title case (Klaviyo Feed) keeps its capitals.
 const inSentence = label => /\s[A-Z]/.test(label) ? label : label.toLowerCase()
-const CONTENT = [['text', 'Text', Type], ['image', 'Image', Image], ['button', 'Button', RectangleHorizontal], ['divider', 'Divider', Minus], ['spacer', 'Spacer', MoveVertical], ['social', 'Social', Share2], ['table', 'Table', Table2], ['carousel', 'Carousel', GalleryHorizontal], ['accordion', 'Accordion', ListCollapse], ['navbar', 'Navbar', Menu], ['nested', 'Nested section', LayoutPanelTop], ['html', 'HTML', Code2], ['zembula', 'Zembula', Zap], ['product_feed', 'Klaviyo Feed', GalleryHorizontal]]
+const CONTENT = [['text', 'Text', Type], ['image', 'Image', Image], ['button', 'Button', RectangleHorizontal], ['divider', 'Divider', Minus], ['spacer', 'Spacer', MoveVertical], ['social', 'Social', Share2], ['table', 'Table', Table2], ['carousel', 'Carousel', GalleryHorizontal], ['accordion', 'Accordion', ListCollapse], ['navbar', 'Navbar', Menu], ['nested', 'Nested section', LayoutPanelTop], ['html', 'HTML', Code2], ['zembula', 'Zembula', Zap], ['timer', 'Timer', Timer], ['poll', 'Poll', ListChecks], ['nps', 'NPS', Gauge], ['rating', 'Rating', Star], ['product_feed', 'Klaviyo Feed', GalleryHorizontal]]
 const LAYOUT_NAMES = ['One', 'Two', 'Three', 'Four', 'Five', 'Six']
 
 // Pointer drags never get a native drag image, so the palette draws its own and moves

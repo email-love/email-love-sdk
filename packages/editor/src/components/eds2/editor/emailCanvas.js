@@ -86,10 +86,11 @@ class SectionView {
     }
   }
 
+  // What's there stays until `draw` replaces it: emptied first, whoever was typing in it had lost their cursor by the
+  // time `draw` looked for it.
   render() {
     for (const name of [...this.el.getAttributeNames()]) this.el.removeAttribute(name)
     this.#attributes()
-    this.el.innerHTML = ''
     this.draw?.()
   }
 

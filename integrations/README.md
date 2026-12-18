@@ -28,7 +28,7 @@ This example runs the locally packed editor in a separate application. Run after
 cd packages/editor
 npm pack --ignore-scripts --pack-destination ../../integrations/next
 cd ../../integrations/next
-mv email-love-editor-0.7.0.tgz editor.tgz
+mv email-love-editor-0.8.0.tgz editor.tgz
 npm install
 npm run dev
 ```

@@ -7,7 +7,7 @@
  */
 import { ESPS, UTM_KEYS } from './espIds.js'
 import { isAccountId } from './edsTagSyntax.mjs'
-import { emailContentBackground } from './edsLayoutStyle.mjs'
+import { emailContentBackground, emailPageBackground } from './edsLayoutStyle.mjs'
 import { cleanPadding, cleanSpaceAbove } from './edsSectionSpace.mjs'
 import { cleanShowWhen } from './edsShowWhen.mjs'
 
@@ -31,6 +31,8 @@ export function documentCleaner(HttpError) {
       ...(doc.forceLight === true ? { forceLight: true } : {}),
       // Real headings: which section's headline is a heading (render.js numbers them H1, then H2, in order).
       ...(cleanHeadings(doc.headings) ? { headings: cleanHeadings(doc.headings) } : {}),
+      // Email settings › Background: the color around this email. Absent, it follows the design system's.
+      ...(emailPageBackground(doc) ? { pageBackground: doc.pageBackground } : {}),
       // Email settings › Content background: behind transparent rows. Absent, it follows the design system's.
       ...(emailContentBackground(doc) ? { contentBackground: doc.contentBackground } : {}),
       ...(doc.utm && typeof doc.utm === 'object'

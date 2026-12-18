@@ -2,12 +2,9 @@
 .eds-ai-review-button { display:inline-flex; align-items:center; gap:6px; height:30px; padding:0 12px; border:1px solid #BAE3FF; border-radius:999px; background:#F5FAFF; font-size:12px; font-weight:500; color:#0A79CC; white-space:nowrap; }
 .eds-ai-review-button:hover:not(:disabled) { border-color:#18A0FB; }
 .eds-ai-review-button:disabled { opacity:.6; cursor:default; }
-.eds-avatar.is-ai { background:#18A0FB; }
 .eds-ai-chip { display:inline-flex; align-items:center; height:18px; padding:0 6px; border-radius:999px; background:#E9F5FF; font-size:10.5px; font-weight:600; color:#0A79CC; }
 .eds-ai-chip.is-important { background:#FEF3F2; color:#B42318; }
 .eds-ai-quote { display:block; margin-top:6px; padding-left:8px; border-left:2px solid #BAE3FF; font-size:12px; line-height:17px; color:#52525B; quotes:'“' '”'; }
-.eds-comment-actions button.is-ai { color:#0A79CC; }
-.eds-comment-actions button.is-ai:hover { background:#E9F5FF; color:#075E9F; }
 
 .eds-alt-head { display:flex; align-items:center; justify-content:space-between; gap:8px; }
 .eds-alt-head button, .cc-field-ai { display:inline-flex; align-items:center; gap:4px; padding:0; border:0; background:none; font-size:12px; font-weight:500; color:#0A79CC; cursor:pointer; }

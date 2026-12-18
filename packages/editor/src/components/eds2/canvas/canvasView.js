@@ -44,6 +44,18 @@ export function showRow(row, size, { padding = 48, most = 0.75, top = 96 } = {})
   const zoom = clampZoom(Math.min(most, (size.width - padding * 2) / row.width))
   return focusRect({ x: 0, y: row.y, width: row.width, height: row.height }, size, zoom, top)
 }
+// Keep the editable frame readable, with a smaller margin on compact laptop canvases.
+export function firstDraftView(row, size) {
+  const desktop = row.frames.find(frame => frame.variant === 'desktop')
+  const margin = Math.min(48, size.width * 0.04)
+  const zoom = clampZoom(Math.min(1, (size.width - margin * 2) / desktop.width))
+  const view = focusRect(desktop, size, zoom, 72)
+  // Avoid a slice of the next preview at laptop widths. Leave room for panning.
+  const peek = size.width - (view.x + (desktop.x + desktop.width + COLUMN_GAP) * zoom)
+  if (peek > 0 && peek < 64) view.x += peek + 1
+  return view
+}
+
 /** Whether a row's top and most of its width are on screen already (nothing needs to move to see it). */
 export function rowInView(row, view, size) {
   const top = row.y * view.zoom + view.y, left = view.x, right = row.width * view.zoom + view.x
@@ -272,10 +284,14 @@ export function dropTargetAt(point, { viewportRect, view, rows, skipId, boxesFor
  */
 export const isTyping = event => !!(event?.frameEvent?.target || event?.target)?.closest?.('input, textarea, select, [contenteditable]')
 
-/** Ends typing in an email's frame. For presses that are cancelled, where the browser leaves focus where it was. */
-export const leaveFrameText = (doc = document) => {
-  const typing = doc.activeElement?.contentDocument?.activeElement
-  if (typing?.closest?.('[contenteditable]')) typing.blur()
+/**
+ * Ends typing, in an email's frame or a field beside it, so what was typed is saved: settings save when their field is
+ * left. For presses that are cancelled, where the browser leaves focus where it was, and for leaving without a press.
+ */
+export const leaveTyping = (doc = globalThis.document) => {
+  const focused = doc?.activeElement
+  const typing = focused?.contentDocument?.activeElement || focused
+  if (typing?.closest?.('input, textarea, select, [contenteditable]')) typing.blur()
 }
 
 /** Whether a panel, menu or list under the pointer scrolls along this axis itself, up to (not including) `stop`. */
