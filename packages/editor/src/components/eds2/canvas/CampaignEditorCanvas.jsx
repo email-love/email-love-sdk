@@ -3,7 +3,7 @@ import { Monitor } from 'lucide-react'
 import CanvasViewport from './CanvasViewport'
 import EmailFrame from './EmailFrame'
 import CanvasToolbar, { BackToEmails } from './CanvasToolbar'
-import { isTyping, layoutRows, fitBounds, focusRect, zoomAt, nextZoomStep, clampZoom, savedView, rememberView, restoreView, lostView, dropTargetAt, COLUMN_GAP, FRAME_WIDTHS, savedHeights, rememberHeights, rowPriority, nearbyRows, pinPoint } from './canvasView'
+import { isTyping, layoutRows, fitBounds, focusRect, firstDraftView, zoomAt, nextZoomStep, clampZoom, savedView, rememberView, restoreView, lostView, dropTargetAt, COLUMN_GAP, FRAME_WIDTHS, savedHeights, rememberHeights, rowPriority, nearbyRows, pinPoint } from './canvasView'
 import { useImagesBlocked } from './imagesBlocked'
 import { surroundStyle } from './surroundStyle'
 
@@ -31,12 +31,13 @@ const STANDALONE_BOARD = {
  * Upgrade is in the editor's top bar (components/UpgradeButton.jsx), so this board's toolbar doesn't repeat it.
  * With images blocked (the bar's toggle) every frame shows as an inbox does before pictures load; `live`
  * passes it to the editor, and `decorative` ({ mobile, dark }) says which pictures were marked decorative.
+ * `timersEnded`: every frame of the open email shows its timers as they are when they end (timersEnded.js).
  * `frameHtml(html)`: what the Mobile and Dark frames show of their render when that isn't the render itself (a section
  * set to Turn into an image shows as its picture there, and stays text on Desktop: editor/sectionPictureFrames.js).
  * `surround` (canvasSurround.js): the email's page color behind the board instead of its gray, with the inks its words
  * take, and the Dark mode preview's own page behind that column; null keeps the gray.
  */
-export default function CampaignEditorCanvas({ weight = null, viewKey = null, emails, focus, desktopWidth = 600, mobileHtml, mobileDocument, darkFrame, frameHtml = null, projectStyles, onRetryDark, showDark, onShowDark, onSwitchEmail, onBackgroundClick, frameSelected = false, onSelectFrame = null, renderLive, crossDropRef, people = {}, commenting = false, onCommenting = null, cursors = null, comments = null, labels = NO_LABELS, decorative = null, surround = null, services = STANDALONE_BOARD }) {
+export default function CampaignEditorCanvas({ weight = null, viewKey = null, emails, focus, desktopWidth = 600, mobileHtml, mobileDocument, darkFrame, frameHtml = null, projectStyles, onRetryDark, showDark, onShowDark, onSwitchEmail, onBackgroundClick, frameSelected = false, onSelectFrame = null, renderLive, crossDropRef, people = {}, commenting = false, onCommenting = null, cursors = null, comments = null, labels = NO_LABELS, decorative = null, timersEnded = false, imagesAfter = null, fieldMaps = null, surround = null, startOnDesktop = false, services = STANDALONE_BOARD }) {
   const { usePreviewQueue, warmEmail, PeopleStack, WaitPills, timingLine, LiveCursors, useCursorBroadcast, CommentPins, PinPopover, useCommentPlacement } = services
   const { previews, request, retry } = usePreviewQueue()
   const shownInFrame = html => (frameHtml && html ? frameHtml(html) : html)
@@ -64,17 +65,18 @@ export default function CampaignEditorCanvas({ weight = null, viewKey = null, em
   const layout = useMemo(() => layoutRows(rows, heights, { showDark, widths: { [focus.id]: desktopWidth } }), [rows, heights, showDark, focus.id, desktopWidth])
   const focusRow = layout.rows.find(row => String(row.emailId) === focusId)
 
-  // First placement: where you were on this campaign, or the email you are editing at a size
-  // that shows Desktop and Mobile side by side.
+  // A saved campaign position always takes precedence over the first-draft view.
+  const desktopView = useMemo(() => startOnDesktop && focusRow && size.width > 0
+    ? firstDraftView(focusRow, size) : null, [startOnDesktop, focusRow, size])
   useEffect(() => {
     if (view || !size.width || !focusRow) return
     const remembered = viewKey ? savedView(viewKey) : null
     // Placed against the email open now, whichever one the view was remembered on.
     if (remembered) { setView(restoreView({ ...remembered, anchorId: focusId }, layout.rows)); return }
-    // The board opens on the email at every size side by side: Desktop, Mobile and Dark.
+    if (desktopView) { setView(desktopView); return }
     const zoom = clampZoom(Math.min(1, (size.width - 96) / (focusRow.width || desktopWidth + COLUMN_GAP + FRAME_WIDTHS.mobile)))
     setView({ zoom, x: 48 - focusRow.frames[0].x * zoom, y: 72 - focusRow.y * zoom })
-  }, [view, size, focusRow, viewKey, desktopWidth, layout, focusId])
+  }, [view, size, focusRow, viewKey, desktopWidth, layout, focusId, desktopView])
   // Rows above can change height as their previews load; keep the edited email still on screen.
   useLayoutEffect(() => {
     if (!focusRow) return
@@ -189,7 +191,7 @@ export default function CampaignEditorCanvas({ weight = null, viewKey = null, em
   // The frame moves on screen when the view does, and when the board's own box does (a bar above it comes or goes).
   const viewVersion = `${currentView.x}:${currentView.y}:${currentView.zoom}:${size.width}:${size.height}`
   const live = {
-    overlayRoot, viewportEl, viewVersion, imagesBlocked,
+    overlayRoot, viewportEl, viewVersion, imagesBlocked, timersEnded, imagesAfter,
     onFrameWheel: event => wheelRef.current?.(event),
     onReveal: dy => setView(current => current && { ...current, y: current.y - dy }),
   }
@@ -212,11 +214,12 @@ export default function CampaignEditorCanvas({ weight = null, viewKey = null, em
             // The Mobile and Dark frames are previews: the email is edited on Desktop, phone settings included (Style, Mobile).
             // Nothing on them is picked, outlined or dragged; a click on one does nothing.
             if (focused) return <EmailFrame key={frame.variant} email={email} frame={frame} mounted
+              compactLabel={!!desktopView && frame.width * currentView.zoom < (frame.variant === 'mobile' ? 145 : 200)}
               html={shownInFrame(frame.variant === 'dark' ? darkFrame?.html : mobileHtml)}
               renderedDocument={frame.variant === 'dark' ? darkFrame?.document : mobileDocument} projectStyles={projectStyles}
               state={frame.variant === 'dark' ? (darkFrame?.html ? 'ready' : darkFrame?.state || 'loading') : mobileHtml ? 'ready' : 'loading'}
               selected={false} onSelect={noop} onOpen={noop} onMeasure={measure} onRetry={onRetryDark}
-              imagesBlocked={imagesBlocked} isDecorative={frame.variant === 'dark' ? decorative?.dark : decorative?.mobile}
+              imagesBlocked={imagesBlocked} timersEnded={timersEnded} imagesAfter={imagesAfter} fieldMap={frame.variant === 'dark' ? fieldMaps?.dark : fieldMaps?.mobile} isDecorative={frame.variant === 'dark' ? decorative?.dark : decorative?.mobile}
               hitLabel={frame.variant === 'dark' ? 'Dark mode preview. Edit the email on Desktop; dark mode follows.' : labels.mobile || 'Mobile preview. Edit the email on Desktop; phone settings are under Mobile in Style.'} />
             const key = `${email.id}:${frame.variant === 'dark' ? 'dark' : 'light'}`
             const preview = previews[key]
@@ -228,7 +231,7 @@ export default function CampaignEditorCanvas({ weight = null, viewKey = null, em
       })}
       <WaitPills emails={rows} rows={layout.rows} />
       <LiveCursors subscribe={cursors?.subscribe} rows={layout.rows} only={focusId} view={currentView} viewport={viewportEl?.querySelector('.cc-viewport') || null} />
-      {comments?.visible && <CommentPins threads={comments.threads} rows={layout.rows} openId={comments.openId} draft={comments.draft} onOpen={comments.onOpen} emailIdOf={() => focusId} me={comments.me} />}
+      {comments?.visible && <CommentPins threads={comments.threads} rows={layout.rows} openId={comments.openId} draft={comments.draft} numbers={comments.numbers} onOpen={comments.onOpen} emailIdOf={() => focusId} me={comments.me} />}
       {crossDrop && <div className="cc-cross-drop" aria-hidden="true" style={{ left: crossDrop.frame.x - 8, top: crossDrop.y, width: crossDrop.frame.width + 16 }}><span>Drop here</span></div>}
     </CanvasViewport>
     {crossDrop && <div className="cc-drop-banner" role="status">Adding to <strong>{crossDrop.email?.name || 'this email'}</strong>, {crossDrop.index === 0 ? 'at the top' : crossDrop.index >= crossDrop.count ? 'at the end' : `after block ${crossDrop.index}`}</div>}
@@ -238,6 +241,7 @@ export default function CampaignEditorCanvas({ weight = null, viewKey = null, em
     {commenting && <div className="cc-comment-hint" role="status">Click anywhere to leave a comment · Esc to stop</div>}
     {view && <CanvasToolbar tool={tool} onTool={next => { setTool(next); onCommenting?.(false) }} showDark={showDark} onShowDark={onShowDark} zoom={currentView.zoom} commenting={commenting} onComment={onCommenting}
       imagesBlocked={imagesBlocked} onImagesBlocked={setImagesBlocked}
+      onReturnToDesktop={desktopView && currentView.zoom < desktopView.zoom - 0.01 ? () => animateTo(desktopView) : null}
       onZoomIn={zoomIn} onZoomOut={zoomOut} onZoomTo={zoomTo} onFit={fitAll} onFitSelection={fitEditing} canFitSelection fitSelectionLabel={labels.fit || 'Zoom to this email'} weight={weight} />}
   </section>
 }

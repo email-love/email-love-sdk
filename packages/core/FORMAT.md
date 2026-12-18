@@ -45,7 +45,7 @@ Every field has `key`, `type` and `label`, and may have `default`, `required`, `
 
 | `type` | Also |
 | --- | --- |
-| `text`, `rich_text` | `max_length` |
+| `text`, `rich_text` | `max_length` with `max_length_enforced: false` guides generated copy. Use `true` for a deliberate limit. Legacy unmarked limits remain enforced. |
 | `link` | Checked: `javascript:` and other unsafe addresses are refused |
 | `image` | The value is `{ src, alt, decorative?, preview_src? }`; alt text is asked for unless decorative |
 | `select` | `options` |

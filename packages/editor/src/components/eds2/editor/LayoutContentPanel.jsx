@@ -12,6 +12,7 @@ import { useBlockDrag } from '../studio/useBlockDrag'
 import { rowTextPlain } from './richText'
 import { CONTENT_LABELS, rowColumnOnly } from '../../../../../core/src/edsContent.mjs'
 import AdvancedContentSettings from './AdvancedContentSettings'
+import ImageChangeSettings from './ImageChangeSettings'
 import { ShowOn, PhoneReset } from './PhoneControls'
 import { SpacingField, SpacingSides } from '../../ui/SpacingInput'
 import './layout-content.css'
@@ -103,7 +104,7 @@ export default function LayoutContentPanel({ block, component, tokens, canChange
                 error={fieldError?.(`${column.key}[${index}].${key}`)}
                 onChange={value => operation({ type: 'update', column: column.key, index, patch: { [key]: key === 'image' ? { src: value.src || '', alt: value.alt || '', decorative: !!value.decorative } : value }, expectedItem: item })} />
             })}
-              <AdvancedContentSettings item={item} disabled={!editable} structural={structural} palette={paletteSwatches(tokens?.color)} error={fieldError?.(`${column.key}[${index}].content`)} productFeeds={productFeeds}
+              <AdvancedContentSettings item={item} disabled={!editable} structural={structural} palette={paletteSwatches(tokens?.color)} tokens={tokens} error={fieldError?.(`${column.key}[${index}].content`)} productFeeds={productFeeds}
                 onChange={content => operation({ type: 'update', column: column.key, index, patch: { content }, expectedItem: item })}
                 onConfigure={patch => operation({ type: 'configureNested', column: column.key, index, ...patch, expectedItem: item })} />
             </fieldset>
@@ -257,6 +258,7 @@ function ItemSettings({ item, index, column, columns, tokens, editable, structur
   const styled = ['text', 'button'].includes(item.kind) && !hide.includes('itemStyle')
   // A row's own picture (a component's, from Component Studio, says where it sits in item.align instead).
   const pictured = item.kind === 'image' && item.align === undefined && !hide.includes('itemStyle')
+  const spaced = styled || (['timer', 'poll', 'nps', 'rating'].includes(item.kind) && !hide.includes('itemStyle'))
   const isText = item.kind === 'text'
   const style = normalizedLayoutTextStyle(item)
   const setStyle = patch => operation({ type: 'style', column: column.key, index, patch })
@@ -348,9 +350,11 @@ function ItemSettings({ item, index, column, columns, tokens, editable, structur
       {(SETTINGS_KEYS[item.kind] || []).some(key => column.field.item_fields.some(f => f.key === key)) && <section className="cc-sec">
         {(SETTINGS_KEYS[item.kind] || []).map(key => {
           const field = itemField(column.field.item_fields.find(f => f.key === key), item.kind)
-          return field && <div key={key} className="eds-setting"><FieldInput field={field} value={item[key] ?? field.default} tokens={tokens} error={fieldError?.(`${column.key}[${index}].${key}`)} onChange={value => update(key, value)} /></div>
+          return field && <div key={key} className="eds-setting"><FieldInput field={field} buttonLink={item.kind === 'button'} value={item[key] ?? field.default} tokens={tokens} error={fieldError?.(`${column.key}[${index}].${key}`)} onChange={value => update(key, value)} /></div>
         })}
       </section>}
+      {/* Another image from a date on: a row's own image only, not a component's or one in a nested section. */}
+      {item.kind === 'image' && item.align === undefined && !column.nested && !hide.includes('imageChange') && <ImageChangeSettings change={item.image?.change} src={item.image?.src} onChange={change => operation({ type: 'update', column: column.key, index, patch: { image: { change } }, expectedItem: item })} />}
       {/* A component's own picture says where it sits across its column (studioCanvas.js readItem). */}
       {item.kind === 'image' && ['left', 'center', 'right'].includes(item.align) && <section className="cc-sec"><h3>Layout</h3>
         <BoardProp label="Align"><div className="eds-segmented" role="group" aria-label="Image alignment">{[['left', AlignLeft], ['center', AlignCenter], ['right', AlignRight]].map(([value, Icon]) =>
@@ -367,11 +371,11 @@ function ItemSettings({ item, index, column, columns, tokens, editable, structur
         <SpacingSides min={0} max={80} valueOf={side => style[`padding${side}`]} placeholderOf={side => DEFAULT_PADDING[`padding${side}`]} onCommit={(side, value) => setStyle({ [`padding${side}`]: value ?? null })} />
       </section>}
       {pictured && !hide.includes('itemShowOn') && <section className="cc-sec"><h3>Show on</h3><ShowOn value={style.showOn} disabled={mobileLocked} onChange={value => setStyle({ showOn: value ?? null })} /></section>}
-      <AdvancedContentSettings item={item} disabled={!editable} structural={structural} palette={paletteSwatches(tokens?.color)} error={fieldError?.(`${column.key}[${index}].content`)} productFeeds={productFeeds}
+      <AdvancedContentSettings item={item} disabled={!editable} structural={structural} palette={paletteSwatches(tokens?.color)} tokens={tokens} error={fieldError?.(`${column.key}[${index}].content`)} productFeeds={productFeeds}
         onChange={content => update('content', content)}
         onConfigure={patch => operation({ type: 'configureNested', column: column.key, index, ...patch, expectedItem: item })} />
       {item.kind === 'divider' && <p className="eds-setting-hint">Dividers use your design system’s line style.</p>}
-      {styled && <section className="cc-sec"><h3>Padding</h3>
+      {spaced && <section className="cc-sec"><h3>Padding</h3>
         <SpacingSides min={0} max={80} valueOf={side => style[`padding${side}`]} placeholderOf={side => DEFAULT_PADDING[`padding${side}`]} onCommit={(side, value) => setStyle({ [`padding${side}`]: value ?? null })} />
         {phonePadding && <div className="cc-phone-note"><Smartphone size={12} aria-hidden="true" />Phones use {SIDES.map(([key]) => phone[key] ?? style[key] ?? DEFAULT_PADDING[key]).join(' · ')}
           <button type="button" aria-label="Use desktop padding on phones" title="Use desktop padding on phones" disabled={mobileLocked} onClick={() => { const next = { ...phone }; SIDES.forEach(([key]) => delete next[key]); setStyle({ phone: Object.keys(next).length ? next : null }) }}><X size={12} /></button></div>}
@@ -387,7 +391,7 @@ function ItemSettings({ item, index, column, columns, tokens, editable, structur
           <NumberBox label="Box padding top and bottom" value={style.boxPaddingY} placeholder={10} min={0} max={40} suffix="px" onChange={value => setStyle({ boxPaddingY: value ?? null })} />
           <NumberBox label="Box padding sides" value={style.boxPaddingX} placeholder={20} min={0} max={60} suffix="px" onChange={value => setStyle({ boxPaddingX: value ?? null })} /></span></BoardProp>}
       </section>}
-      {styled && !hide.includes('itemShowOn') && <section className="cc-sec"><h3>Show on</h3><ShowOn value={style.showOn} disabled={mobileLocked} onChange={value => setStyle({ showOn: value ?? null })} /></section>}
+      {spaced && !hide.includes('itemShowOn') && <section className="cc-sec"><h3>Show on</h3><ShowOn value={style.showOn} disabled={mobileLocked} onChange={value => setStyle({ showOn: value ?? null })} /></section>}
       {styled && !hide.includes('itemPhone') && <PhoneItemSettings style={style} isText={isText} brandSize={brandSize} setStyle={setStyle} mobileLocked={mobileLocked} />}
     </fieldset>
     {!editable && <p className="eds-setting-hint">This column is locked by the template.</p>}

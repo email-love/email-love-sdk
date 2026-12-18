@@ -1,0 +1,23 @@
+/* Answering inside Gmail and Yahoo (InEmailAnswers.jsx): the approval dialogs and the notes about it. */
+.eds-in-email-link { display: inline; padding: 0; border: 0; background: none; color: #0A79CC; font: inherit; font-weight: 500; cursor: pointer; }
+.eds-in-email-link:hover { text-decoration: underline; text-underline-offset: 3px; }
+.eds-in-email-switch h3 { margin: 0 0 8px; color: #18181B; font-size: 12px; line-height: 18px; font-weight: 600; }
+.eds-in-email-switch .eds-answer-note { margin: 4px 0 0; }
+.eds-answer-note.is-working { display: flex; align-items: center; gap: 6px; color: #15803D; font-weight: 500; }
+.eds-in-email-steps { display: flex; flex-direction: column; gap: 8px; margin: 0; padding: 0; list-style: none; }
+.eds-in-email-steps li { display: flex; gap: 14px; padding: 18px; border-radius: 12px; background: #F4F4F5; }
+.eds-in-email-steps li > span { flex: none; display: grid; place-items: center; width: 32px; height: 32px; border-radius: 999px; background: #FFFFFF; color: #0A79CC; font-size: 14px; font-weight: 600; }
+.eds-in-email-steps strong { display: block; color: #18181B; font-size: 15px; line-height: 22px; font-weight: 600; }
+.eds-in-email-steps p { margin: 2px 0 0; color: #52525B; font-size: 13px; line-height: 19px; }
+.eds-in-email-address { padding: 0; border: 0; background: none; color: #0A79CC; font: inherit; font-weight: 500; overflow-wrap: anywhere; text-align: left; cursor: pointer; }
+.eds-in-email-address:hover { text-decoration: underline; text-underline-offset: 3px; }
+.eds-in-email-address::after { content: "."; color: #52525B; }
+.eds-in-email-ask strong { display: block; color: #18181B; font-size: 14px; line-height: 20px; font-weight: 600; }
+.eds-in-email-ask ul { margin: 8px 0 20px; padding: 0 0 0 16px; list-style: disc; color: #3F3F46; font-size: 14px; line-height: 28px; }
+.eds-in-email-ask p { margin: 8px 0 0; padding: 14px 16px; border-radius: 12px; background: #F4F4F5; color: #18181B; font-size: 14px; line-height: 22px; }
+.eds-in-email-note { margin: 0; padding: 12px 14px; border-radius: 10px; background: #F7F7F8; color: #52525B; font-size: 13px; line-height: 20px; }
+.eds-in-email-note strong { color: #18181B; font-weight: 600; }
+.eds-answer-preview-strip { padding: 8px 20px; background: #F7F7F8; color: #52525B; font: 400 12px/18px Inter, sans-serif; }
+.eds-answer-preview-steps { display: flex; justify-content: center; padding: 10px 20px; }
+.eds-answer-preview-steps .eds-show-on { width: auto; }
+.eds-answer-preview-steps .eds-show-on button { padding: 0 12px; white-space: nowrap; }

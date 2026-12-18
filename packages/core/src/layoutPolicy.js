@@ -2,9 +2,12 @@ import { PRODUCT_STYLE } from './edsProductFeed.mjs'
 import { responsiveStyleProblems } from './responsiveStyle.js'
 import { supportsLocalLayout } from './localLayoutSupport.js'
 import { ADVANCED_KINDS, CONTENT_KINDS, normalizeContent, rowColumnOnly } from './edsContent.mjs'
+import { TIMER_LOOK, timerProblem } from './edsTimer.mjs'
+import { ANSWER_KINDS, NPS_LOOK, POLL_LOOK, RATING_LOOK, answerArticle, answerProblem } from './edsAnswers.mjs'
+import { imageChangeProblem, normalizeImageChange } from './edsImageChange.mjs'
 import { normalizeLayoutTextStyle } from './layoutTextStyle.js'
 import { layoutStyleProblems } from './layoutStyle.js'
-import { LAYOUT_IMAGE_STYLE_KEYS } from './edsLayoutOperations.mjs'
+import { STYLED_KINDS, layoutStyleAllowed } from './edsLayoutOperations.mjs'
 
 const KINDS = ['text', 'image', 'button', 'divider', 'spacer']
 const ITEM_TYPES = { id: 'text', kind: 'select', text: 'text', image: 'image', label: 'text', url: 'link', height: 'number' }
@@ -26,8 +29,10 @@ export function layoutContentProblems(component, values) {
   const columns = canonicalLayoutColumns(component)
   if (!columns) return []
   const problems = []
-  const visit = (item, path, label) => {
+  const visit = (item, path, label, nested = false) => {
     if (item.kind === 'image' && (typeof item.image?.src !== 'string' || !item.image.src.trim())) problems.push({ field: `${path}.image`, message: `${label}: choose an image or remove the image item before exporting.` })
+    // Only a row's own image changes on a date (edsImageChange.mjs); one in a nested section is always the same.
+    else if (item.kind === 'image' && !nested && imageChangeProblem(item)) problems.push({ field: `${path}.change`, message: imageChangeProblem(item) })
     if (item.kind === 'button') {
       if (typeof item.label !== 'string' || !item.label.trim()) problems.push({ field: `${path}.label`, message: `${label}: add button text before exporting.` })
       if (typeof item.url !== 'string' || !item.url.trim()) problems.push({ field: `${path}.url`, message: `${label}: add a button link before exporting.` })
@@ -46,11 +51,19 @@ export function layoutContentProblems(component, values) {
     if (item.kind === 'navbar' && (!content.links?.length || content.links.some(link => !link?.label?.trim() || !link?.url?.trim()))) missing('Give every navbar link a label and an address before exporting.')
     if (item.kind === 'html' && !content.html?.trim()) missing('Add HTML content or remove the HTML block before exporting.')
     if (item.kind === 'zembula' && (!content.src?.trim() || !content.alt?.trim())) missing('Add the Zembula dynamic image URL and alt text before exporting.')
+    if (item.kind === 'timer' && timerProblem(content)) missing(timerProblem(content))
+    if (ANSWER_KINDS.includes(item.kind) && answerProblem(item.kind, content)) missing(answerProblem(item.kind, content))
     if (item.kind === 'product_feed' && ['accountId','sourceTemplateId','sourceBlockId','feed'].some(key => !content[key]?.trim())) missing('Choose a connected product feed for the Klaviyo Feed before exporting.')
-    if (item.kind === 'nested') for (const [c, column] of (content.columns || []).entries()) for (const [i, child] of (column.items || []).entries()) visit(child, `${path}.content.columns[${c}].items[${i}]`, label)
+    if (item.kind === 'nested') for (const [c, column] of (content.columns || []).entries()) for (const [i, child] of (column.items || []).entries()) visit(child, `${path}.content.columns[${c}].items[${i}]`, label, true)
   }
   for (const column of columns) for (const [index, item] of (values[column.key] || []).entries()) visit(item, `${column.key}[${index}]`, column.label || column.key)
   return problems
+}
+
+/** Why an HTML block can't be saved, with the first things to change. */
+function unsupportedHTML(fixes) {
+  const more = fixes.length - 3
+  return `this content block has unsupported HTML.${fixes.length ? ` ${fixes.slice(0, 3).join(' ')}${more > 0 ? ` There ${more === 1 ? 'is' : 'are'} ${more} more to change.` : ''}` : ' Remove it before saving.'}`
 }
 
 /** Read positional structure from the pinned component schema, never client metadata. */
@@ -82,12 +95,14 @@ function layoutShape(block, component) {
       if (!(advanced ? CONTENT_KINDS : KINDS).includes(kind) || (nested && rowColumnOnly(kind))) return error(`${field.label || key} contains an unsupported content type.`)
       const styling = normalizeLayoutTextStyle(item.text_style)
       if (styling.errors.length) return error(styling.errors[0])
-      if (Object.keys(styling.value).length && !['text', 'button', 'image'].includes(kind)) return error('only text, button and picture items allow styling.')
-      // A picture has a picture's settings only (shared/edsLayoutOperations.mjs LAYOUT_IMAGE_STYLE_KEYS).
-      if (kind === 'image' && Object.entries(styling.value).some(([key, value]) => !LAYOUT_IMAGE_STYLE_KEYS.includes(key) || value === 'justify')) return error('a picture allows where it sits, its width, corners, padding and where it shows.')
+      if (Object.keys(styling.value).length && !STYLED_KINDS.includes(kind)) return error('only text, button, picture, timer, poll, NPS and rating items allow styling.')
+      // A picture or a timer has its own settings only (edsLayoutOperations.mjs layoutStyleAllowed).
+      if (Object.entries(styling.value).some(([key, value]) => !layoutStyleAllowed(kind, key, value))) return error(kind === 'timer' ? 'a timer allows its padding and where it shows.' : ANSWER_KINDS.includes(kind) ? `${answerArticle(kind)} allows its padding and where it shows.` : 'a picture allows where it sits, its width, corners, padding and where it shows.')
       const contentField = field.item_fields.find(itemField => itemField.key === ({ button: 'label', image: 'image' }[kind] || 'text'))
       if (Object.keys(styling.value).length && (contentField?.locked || field.item_fields.find(itemField => itemField.key === 'text_style')?.locked)) return error('this content field does not allow text styling.')
       ids.add(item.id)
+      // What an image changes to on a date is content, so a fixed template takes it too.
+      if (kind === 'image' && !nested && item.image?.change !== undefined) { const checked = normalizeImageChange(item.image.change); if (checked.errors.length) return error(checked.errors[0]) }
       let detail = null
       if (ADVANCED_KINDS.includes(kind)) {
         const checked = normalizeContent(kind, item.content, { nested })
@@ -95,7 +110,7 @@ function layoutShape(block, component) {
         // An unbound feed is a valid draft, just as an empty image is. Its
         // export requirement is checked separately; unsafe HTML still refuses.
         const unboundFeed = kind === 'product_feed' && checked.warnings.every(message => message === 'Choose a product feed for the Klaviyo Feed before exporting.')
-        if (checked.warnings.length && !unboundFeed) return error('Remove unsupported HTML before saving this content block.')
+        if (checked.warnings.length && !unboundFeed) return error(unsupportedHTML(checked.fixes))
         if (kind === 'table') detail = checked.value.rows.map(row => row.length)
         if (kind === 'social') detail = checked.value.links.length
         if (kind === 'carousel') detail = checked.value.images.length
@@ -136,6 +151,10 @@ export function layoutCampaignProblems(block, component, baseline, baselineCompo
     if (item.kind === 'social') style.push(item.content?.align, item.content?.size, item.content?.gap)
     if (item.kind === 'table') style.push(item.content?.header, item.content?.borderColor, item.content?.cellPadding)
     if (item.kind === 'navbar') style.push(item.content?.align, item.content?.color, item.content?.size, item.content?.bold, item.content?.underline, item.content?.gap)
+    if (item.kind === 'timer') style.push(...TIMER_LOOK.map(key => item.content?.[key]))
+    if (item.kind === 'poll') style.push(...POLL_LOOK.map(key => item.content?.[key]))
+    if (item.kind === 'nps') style.push(...NPS_LOOK.map(key => item.content?.[key]))
+    if (item.kind === 'rating') style.push(...RATING_LOOK.map(key => item.content?.[key]))
     if (item.kind === 'product_feed') {
       const content = normalizeContent('product_feed', item.content).value
       // Feed selection and button copy are content. Grid geometry and which

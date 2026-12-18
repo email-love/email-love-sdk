@@ -48,7 +48,7 @@ export function productFeedSamplesHTML(raw, width = 500) {
   const rows = []
   for (let start = 0; start < products.length; start += c.columns) {
     const cells = products.slice(start, start + c.columns).map(cell)
-    while (cells.length < c.columns) cells.push(`<td width="${100 / c.columns}%"></td>`)
+    while (cells.length < c.columns) cells.push(`<td class="eds-nested-stack" width="${100 / c.columns}%"></td>`)
     rows.push(`<tr>${cells.join('')}</tr>`)
   }
   return `<table data-el-catalog-preview="true" role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="table-layout:fixed;">${rows.join('')}</table>`

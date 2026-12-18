@@ -116,13 +116,13 @@ function before(part, row) {
 }
 
 // canvas: what shows behind a section with no color of its own, the email's content area when it draws one (render.js
-// withContentArea), else the page.
-export function arrangeSections(parts, blocks, tokens, phoneRules = [], { canvas = null } = {}) {
+// withContentArea), else the page. pageBackground: the email's own page color, when it has one (else the design system's).
+export function arrangeSections(parts, blocks, tokens, phoneRules = [], { canvas = null, pageBackground = null } = {}) {
   const style = sectionStyle(tokens)
   const owned = (blocks || []).some((block, index) => index > 0 && block?.spaceAbove)
   if (!style.space && style.corners === 'square' && !owned) return parts
   const surface = upper(tokens?.color?.surface) || '#FFFFFF'
-  const page = upper(tokens?.color?.background) || '#FFFFFF'
+  const page = upper(pageBackground || tokens?.color?.background) || '#FFFFFF'
   const ground = { canvas: upper(canvas) || page, page, surface }
   const r = style.radius
   const heights = new Set()

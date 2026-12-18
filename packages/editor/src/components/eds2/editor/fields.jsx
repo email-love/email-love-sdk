@@ -10,6 +10,8 @@ import { formattedHtml, isFormattedText, markFormatted } from '../../../../../co
 import { shownItemFields, withNewRowId } from './listRows.js'
 import './ai-helpers.css'
 import { lightFrameHtml } from '../../../../../core/src/edsFrameColorScheme.mjs'
+import { readEventAddress } from '../../../../../core/src/edsCalendar.mjs'
+import ButtonLink from './ButtonLink'
 
 /** Set a value at a path like "headline" or "links[1].label". */
 export function setPath(obj, path, value) {
@@ -164,7 +166,8 @@ export function readsImageLink(template, key) {
   return new RegExp(`\\{\\{(?!!)[^{}]*(?<![\\w-])${name}\\.href\\b[^{}]*\\}\\}`).test(String(template || ''))
 }
 
-export function FieldInput({ field, value, onChange, tokens, error, focusIndex = null, reorder = true, brandPicker = true, template = '' }) {
+/** buttonLink: the field is where a button goes, so it can open a calendar event too, where the host offers that. */
+export function FieldInput({ field, value, onChange, tokens, error, focusIndex = null, reorder = true, brandPicker = true, template = '', buttonLink = false }) {
   const id = `f-${field.key}-${useId().replace(/:/g, '')}`
   const ref = useRef(null)
   const tools = useContext(EditorTools)
@@ -186,6 +189,12 @@ export function FieldInput({ field, value, onChange, tokens, error, focusIndex =
       {(field.hint || extra) && <p className="text-caption text-zinc-500 mt-1">{field.hint || extra}</p>}
       {error && <p className="text-caption text-red-600 mt-1">{error}</p>}
     </>
+  )
+  // A link that already opens an event shows as one wherever it is: its address means nothing to read.
+  if (brandPicker && field.type === 'link' && ((buttonLink && tools.features?.calendarEvents) || readEventAddress(value))) return (
+    <ButtonLink value={value} onChange={onChange} error={error}>
+      <FieldInput field={field} value={value} onChange={onChange} tokens={tokens} error={error} />
+    </ButtonLink>
   )
   if (brandPicker && ['text', 'rich_text', 'link'].includes(field.type)) return (
     <BrandValueInput value={value} type={field.type === 'link' ? 'url' : 'text'} tokens={tokens} onChange={onChange} label={field.label}>
@@ -420,6 +429,7 @@ export function LockedField({ field, value, reason = 'Set by the template' }) {
     field.type === 'image' ? value?.alt || value?.src || '' :
     field.type === 'list' ? `${Array.isArray(value) ? value.length : 0} items` :
     field.type === 'boolean' ? (value ? 'On' : 'Off') :
+    readEventAddress(value) ? `Calendar event: ${readEventAddress(value).event.name || 'no name yet'}` :
     String(value ?? '').replace(/<[^>]+>/g, ' ')
   return (
     <div className="border border-zinc-200 rounded p-3 bg-zinc-50">

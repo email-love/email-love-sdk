@@ -22,11 +22,14 @@ import { advancedRenderValues, applyAdvancedLayoutContent, settleAccordionTextPa
 import { applyFigmaResponsive } from './figmaResponsive.js'
 import { documentGoogleFonts, googleFontHref, googleFont } from './edsFonts.mjs'
 import { canonicalLayoutColumns } from './layoutPolicy.js'
-import { applyButtonContrast, applyButtonWidth, applyLayoutButtonNames, applyLayoutImageLinks, applyLayoutTextStyles, applySectionButtonStyle } from './layoutTextStyle.js'
+import { applyImageChanges } from './edsImageChange.mjs'
+import { SOCIAL_TIGHT, SOCIAL_TIGHT_RULES } from './edsContent.mjs'
+import { withEventLook } from './edsCalendar.mjs'
+import { applyButtonContrast, applyButtonWidth, applyLayoutButtonNames, applyLayoutImageLinks, applyLayoutTextStyles, applyNestedPhone, applySectionButtonStyle } from './layoutTextStyle.js'
 import { fitLongWords, fitPhoneWords } from './wordFit.js'
 import { applyLayoutRichText } from './layoutRichText.js'
 import { applyFluidColumns, applyLayoutStyle, htmlAttributesHead } from './layoutStyle.js'
-import { drawsContentArea, emailContentBackground } from './edsLayoutStyle.mjs'
+import { drawsContentArea, emailContentBackground, emailPageBackground } from './edsLayoutStyle.mjs'
 import { toHouseFormat } from './housemjml.js'
 import { darkBrand } from './darkColors.js'
 import { guardTagQuotes } from './edsLinkTags.mjs'
@@ -39,7 +42,7 @@ import { createByteLru } from './byteLru.js'
 import { guardContrast } from './contrastGuard.js'
 import { forceLightMode } from './forceLight.js'
 import { sampleHtml } from './edsDesignSlots.mjs'
-import { isPlaceholderImage, placeholderShownAlt, shownPlaceholder } from './edsPlaceholderImages.mjs'
+import { currentPlaceholder, isPlaceholderImage, placeholderShownAlt, shownPlaceholder } from './edsPlaceholderImages.mjs'
 import { withTypeScale } from './edsTypeScale.mjs'
 import { optionalRender, PARTS_SCOPE } from './optionalParts.js'
 import { EMPTY_PART, OPTIONAL_TYPES, PART_CLASS, PART_OFF_RULE, emptyParts, strayProperties, takesProperties, withoutProperties } from './edsOptionalParts.mjs'
@@ -86,6 +89,14 @@ function withContentArea(parts, blocks, email, tokens) {
   return out.join('\n')
 }
 
+/** A component copied from the Email Love library into a design system (exampleDesignSystems.js stamps its source). */
+const libraryComponent = component => component.source?.type === 'example' && component.source.example === 'email-love'
+/** Email Love's own colors, the ones its library was designed and reviewed in: a design system still in them keeps its look. */
+const EMAIL_LOVE_COLORS = { primary: '#EF3E5D', accent: '#000000', inverse: '#222222', background: '#EEEEEE', surface: '#FFFFFF', text: '#000000', button_bg: '#EF3E5D', button_text: '#FFFFFF' }
+const inEmailLoveColors = tokens => Object.entries(EMAIL_LOVE_COLORS).every(([role, hex]) => String(tokens?.color?.[role] || '').toUpperCase() === hex)
+/** The design system's own words colours, for library words that need a readable one: Text, then the page and module colors. */
+const libraryInks = tokens => [tokens?.color?.text, tokens?.color?.background, tokens?.color?.surface, tokens?.color?.button_text]
+
 /** Tokens plus a few derived values templates can use directly. */
 export function tokenContext(tokens) {
   const font = {}
@@ -108,6 +119,29 @@ function linkColorOn(tokens, role) {
   return textColorOn(tokens, role)
 }
 
+/**
+ * A layout row's carousel and nested row draw their own pictures (layoutAdvancedContent.js), not through blockScope: a
+ * Builder placeholder there shows as it does anywhere else, an older one as the checkerboard of its shape. Only what renders;
+ * what's saved stays as it is.
+ */
+function advancedPictures(component, values) {
+  if (!supportsLocalLayout(component)) return values
+  const shown = (src) => (isPlaceholderImage(src) ? shownPlaceholder(currentPlaceholder(src)) : src)
+  const picture = (image) => {
+    if (!image || typeof image !== 'object' || (!isPlaceholderImage(image.src) && !isPlaceholderImage(image.preview_src))) return image
+    return { ...image, src: shown(image.src), ...(image.preview_src ? { preview_src: shown(image.preview_src) } : {}) }
+  }
+  const row = (item) => {
+    if (item?.kind === 'carousel' && Array.isArray(item.content?.images)) return { ...item, content: { ...item.content, images: item.content.images.map(picture) } }
+    if (item?.kind === 'nested' && Array.isArray(item.content?.columns)) {
+      const columns = item.content.columns.map((column) => (Array.isArray(column?.items) ? { ...column, items: column.items.map((child) => (child?.kind === 'image' ? { ...child, image: picture(child.image) } : child)) } : column))
+      return { ...item, content: { ...item.content, columns } }
+    }
+    return item
+  }
+  return { ...values, ...Object.fromEntries(component.fields.filter((field) => Array.isArray(values[field.key])).map((field) => [field.key, values[field.key].map(row)])) }
+}
+
 /** Resolve colour roles to hex and style links inside rich text. */
 function blockScope(component, values, tokens, mode = 'preview') {
   const scope = { ...values }
@@ -125,7 +159,8 @@ function blockScope(component, values, tokens, mode = 'preview') {
     if (!img || typeof img !== 'object' || !isPlaceholderImage(img.src)) return img
     // A designer's note left in its alt ("Product photo: …, 1104×1104") made into alt text; what someone wrote, as written.
     const alt = placeholderShownAlt(img)
-    return { ...img, src: shownPlaceholder(img.src), ...(alt ? { alt } : {}) }
+    // An older placeholder (the grey hills) shows as the checkerboard of its shape, which fills its space (currentPlaceholder).
+    return { ...img, src: shownPlaceholder(currentPlaceholder(img.src)), ...(alt ? { alt } : {}) }
   }
   const previewImage = (img) =>
     checkedLink(shownImage(img && mode === 'preview' && isMergeTag(img.src) && img.preview_src ? { ...img, src: img.preview_src } : img))
@@ -211,9 +246,12 @@ export function renderBlock(component, values, tokens, opts = {}) {
   if (background) body = applyButtonContrast(body, (opts.fallbackTokens || tokens).color[values.background] ?? values.background, tokens, opts.fallbackTokens)
   body = applyLayoutTextStyles(body, layoutColumns, values, phone, tokens)
   body = applyLayoutImageLinks(body, layoutColumns, values)
+  // An image that changes on a date asks for its picture each time the email is opened (edsImageChange.mjs); previews keep the first.
+  if (mode === 'export') body = applyImageChanges(body, layoutColumns, values)
   body = applyLayoutButtonNames(body, layoutColumns, values, opts.htmlAttributes)
   body = applyLayoutRichText(body, layoutColumns, values, tokens)
-  body = applyAdvancedLayoutContent(body, component, values, tokens, mode, { sampleProductFeeds: opts.sampleProductFeeds, assetBase: opts.assetBase })
+  body = applyAdvancedLayoutContent(body, component, advancedPictures(component, values), tokens, mode, { sampleProductFeeds: opts.sampleProductFeeds, assetBase: opts.assetBase })
+  body = applyNestedPhone(body, phone)
   body = guardTagQuotes(applyLayoutStyle(body, values.layout_style, component, tokens.layout?.width ?? Number.NaN, phone))
   body = applyFluidColumns(body, values.layout_style, component, tokens.layout?.width, opts.id, opts.htmlAttributes)
   body = applyResponsiveStyle(body, values.responsive_style, component, phone)
@@ -226,7 +264,7 @@ export function renderBlock(component, values, tokens, opts = {}) {
   }
   // Exported block identities let ESP adapters retain editable regions when
   // blocks move. Do not derive their identity from copy or document position.
-  if (opts.annotate || (mode === 'export' && opts.stableExportIds)) body = markBlock(body, opts.id)
+  if (opts.annotate || opts.sectionMark || (mode === 'export' && opts.stableExportIds)) body = markBlock(body, opts.id)
   return `<!-- block:${opts.id || component.key} ${component.key}@${component.version} -->\n${body}`
 }
 
@@ -422,14 +460,13 @@ export function shell(tokens, email, bodyMjml, phoneRules = []) {
       a { color: ${c.link}; }
       sup { line-height: 0; }
       @media only screen and (max-width: 480px) {
-        .eds-nested-stack { display: block !important; width: 100% !important; }
         .eds-gutter > table > tbody > tr > td { padding-left: ${px(t.layout.gutter_mobile ?? 20)} !important; padding-right: ${px(t.layout.gutter_mobile ?? 20)} !important; }
         ${mobileVisibility ? '.dh{display:block !important;}.mh{display:none !important;mso-hide:all !important;}.mh table,.mh td,.mh div,.mh a{mso-hide:all !important;}' : ''}
         ${phoneRules.join('')}
       }
     </mj-style>
   </mj-head>
-  <mj-body width="${px(t.layout.width)}" background-color="${c.background}">
+  <mj-body width="${px(t.layout.width)}" background-color="${emailPageBackground(email) || c.background}">
 ${bodyMjml}
   </mj-body>
 </mjml>`
@@ -448,6 +485,13 @@ const SECTION_PICTURE = { key: 'section_picture', name: 'Section picture', versi
   </mj-section>
 </mj-wrapper>` }
 
+// A nested section's columns are cells of a table inside one text block, so MJML doesn't stack them: the ones that stack
+// on phones have this class (edsContent.mjs), and an email with any has its rules. clear: something in a column can float
+// to its side (custom HTML, or a button or Social block in a section saved as a component before they had a cell to take
+// them there), and the next column, or the next item in its own, starts below it and not beside it.
+const NESTED_STACK = 'eds-nested-stack'
+const NESTED_STACK_RULES = `.${NESTED_STACK}{display:block !important;width:100% !important;}.${NESTED_STACK},.${NESTED_STACK}>div{clear:both !important;}`
+
 /**
  * format: 'house' (Email Love MJML, same as the Figma plugin writes) is the default for previews
  *         and exports alike, so what the editor shows is what ships. 'legacy' (the token shell
@@ -457,7 +501,7 @@ export async function renderEmail(ds, email, options = {}) {
   return timed('render', () => renderEmailWithOptions(ds, email, options))
 }
 
-async function renderEmailWithOptions(ds, email, { mjml2html, mode = 'preview', format = 'house', annotate = false, placeholders = false, onValidated, conditions = false, sectionId, dynamicBranding, measure = false, logic, pictures, headingFrom, stableExportIds = false, classSeed, sampleProductFeeds = false, lenient = false, assetBase } = {}) {
+async function renderEmailWithOptions(ds, email, { mjml2html, mode = 'preview', format = 'house', annotate = false, placeholders = false, onValidated, conditions = false, sectionId, dynamicBranding, measure = false, logic, pictures, headingFrom, stableExportIds = false, sectionMarks = false, classSeed, sampleProductFeeds = false, lenient = false, assetBase } = {}) {
   // Every design system renders with the full type scale (H1–H4, paragraph, small print).
   ds = { ...ds, tokens: { ...ds.tokens, type: withTypeScale(ds.tokens?.type) } }
   const validation = validateEmail(ds, email)
@@ -477,6 +521,9 @@ async function renderEmailWithOptions(ds, email, { mjml2html, mode = 'preview', 
   const mirror = from === 'rtl' || direction !== from ? { template: from === 'rtl', block: direction !== from } : null
   const fieldMap = []
   const marking = annotate && mode === 'preview'
+  // sectionMarks: each section's outer box carries its eds-block class and nothing else of the canvas's marking (the
+  // Code view finds a section's lines and its place in the preview by it, then takes the class back out of the code it shows).
+  const sectionMark = sectionMarks && !marking
   // placeholders: the editor's canvas asks for parts left empty to stay where they can be filled in (markEmptyParts).
   let emptyShown = false
   const phoneRules = []
@@ -496,6 +543,9 @@ async function renderEmailWithOptions(ds, email, { mjml2html, mode = 'preview', 
   // (semanticHeadings), the same in the editor's marked-up preview as in the export: run 4's canvas showed an 18px headline
   // while the export sent a 40px H1. In the preview the heading goes round the editable part, so editing stays the words.
   const headingOf = headingLevels(leaving, email, headingFrom)
+  // What's behind a section with no color of its own: the email's own Background, else the design system's. Components that use
+  // the design system's page color as a color of theirs (a tinted card) keep it: their words were written for it.
+  const page = emailPageBackground(email) || ds.tokens?.color?.background
   const parts = leaving.map((b) => {
     // A header's logo, marked for the design system's dark mode logo where it has one (darkLogoSwap.js).
     // The header's logo: placed and linked as Brand styles says (logoPlacement.js).
@@ -509,8 +559,8 @@ async function renderEmailWithOptions(ds, email, { mjml2html, mode = 'preview', 
     if (heading) shown = { ...shown, [heading.key]: `${HEADING.start}${heading.level}${shown[heading.key]}${HEADING.end}` }
     // A section whose component is set to Turn into an image leaves as the picture made of it (pictures, by section).
     const picture = pictures && Object.hasOwn(pictures, b.id) ? pictures[b.id] : null
-    let mjml = picture ? renderBlock(SECTION_PICTURE, { image: { src: picture.src, alt: picture.alt || '' }, image_link: picture.link || '', width: picture.width }, renderTokens, { id: b.id, mode, annotate: marking, stableExportIds })
-      : renderBlock(component, shown, renderTokens, { id: b.id, mode, annotate: marking, stableExportIds, sampleProductFeeds, assetBase, phoneRules, htmlAttributes, fallbackTokens: ds.tokens, keepParts: marking && placeholders, padding: b.padding || null, ...(mirror ? { mirror } : {}) })
+    let mjml = picture ? renderBlock(SECTION_PICTURE, { image: { src: picture.src, alt: picture.alt || '' }, image_link: picture.link || '', width: picture.width }, renderTokens, { id: b.id, mode, annotate: marking, sectionMark, stableExportIds })
+      : renderBlock(component, shown, renderTokens, { id: b.id, mode, annotate: marking, sectionMark, stableExportIds, sampleProductFeeds, assetBase, phoneRules, htmlAttributes, fallbackTokens: ds.tokens, keepParts: marking && placeholders, padding: b.padding || null, ...(mirror ? { mirror } : {}) })
     // A button left without words (a section's second one, say) isn't drawn as an empty pill. In the editor its field's
     // marker is its words, so it's still there to fill in.
     mjml = mjml.replace(/<mj-button\b[^>]*>\s*<\/mj-button>/gi, '')
@@ -524,7 +574,12 @@ async function renderEmailWithOptions(ds, email, { mjml2html, mode = 'preview', 
     if (logic === 'default' || (mode === 'preview' && logic !== 'keep')) mjml = resolveLogic(mjml)
     // A component made from a brand's website keeps its words readable on whatever's behind them, however its colours and
     // the design system's came together (a cream footer's cream words): at least 4.5:1, never the same (contrastGuard.js).
-    if (component.source?.type === 'site') mjml = guardContrast(mjml, ds.tokens?.color?.background)
+    if (component.source?.type === 'site') mjml = guardContrast(mjml, page)
+    // So does one from the Email Love library: its words were written for Email Love's colours (light words on its dark
+    // bands), and a brand's colours can put them on a band of their own color (black on black, white on near-white). In
+    // Email Love's own colors it looks as designed.
+    // Words that fall short take the brand's own Text or page color when that reads, else the nearest that does.
+    else if (libraryComponent(component) && !inEmailLoveColors(ds.tokens)) mjml = guardContrast(mjml, page, undefined, libraryInks(ds.tokens))
     // Show when: the ESP's own code around the section, as raw text between modules.
     if (!(conditions && mode === 'export' && b.showWhen)) return mjml
     if (!b.showWhen.saved) return `<mj-raw>${b.showWhen.start}</mj-raw>\n${mjml}\n<mj-raw>${b.showWhen.end}</mj-raw>`
@@ -543,8 +598,10 @@ async function renderEmailWithOptions(ds, email, { mjml2html, mode = 'preview', 
   // Space between sections and rounded corners, as the design system and each section say (sectionLayout.js). A gap takes
   // a color its neighbors show, and what shows behind a section with none is the content area when the email draws one.
   const area = drawsContentArea({ ...renderedEmail, blocks: leaving }, b => b.values?.layout_style) ? (emailContentBackground(renderedEmail) || tokenContext(renderTokens).color.surface) : null
-  const arranged = arrangeSections(parts, leaving, ds.tokens, phoneRules, { canvas: area })
+  const arranged = arrangeSections(parts, leaving, ds.tokens, phoneRules, { canvas: area, pageBackground: emailPageBackground(email) })
   const body = withContentArea(arranged, leaving, renderedEmail, renderTokens)
+  if (body.includes(`"${NESTED_STACK}"`)) phoneRules.push(NESTED_STACK_RULES)
+  if (body.includes(`"${SOCIAL_TIGHT}"`)) phoneRules.push(SOCIAL_TIGHT_RULES)
   let mjml = shell(renderTokens, renderedEmail, direction === 'rtl' ? rightToLeftBody(body) : body, phoneRules)
   if (format === 'house') mjml = houseEmail(renderTokens, renderedEmail, mjml, phoneRules, classSeed)
   // The dark logo's address in the head, for whatever compiles this MJML later (the export too: darkLogoSwap.js).
@@ -561,6 +618,8 @@ async function renderEmailWithOptions(ds, email, { mjml2html, mode = 'preview', 
   // A button with no link: MJML writes <p href> for an empty href (the house format gives every button one), so an
   // empty one goes and the button is a plain <p>.
   mjml = mjml.replace(/(<mj-button\b[^>]*?)\s+href="\s*"/g, '$1')
+  // A button that opens a calendar event: its page has this brand's logo, colors and font (edsCalendar.mjs).
+  mjml = withEventLook(mjml, ds.tokens)
   if (headingOf.size) mjml = semanticHeadings(mjml, { h1 })
   // A big word wider than its column is set smaller, never cut mid-word (wordFit.js). After the headings, so an H2 keeps the
   // phone size its section was written at.
@@ -648,7 +707,7 @@ function houseEmail(tokens, email, legacyMjml, phoneRules = [], classSeed) {
     seed: Number.isInteger(classSeed) && classSeed >= 0 && classSeed <= 0xffffffff ? classSeed : seed,
     linkColor: t.color.link,
     gutterMobile: t.layout.gutter_mobile ?? 20,
-    pageColor: t.color.background,
+    pageColor: emailPageBackground(email) || t.color.background,
     // A dark-mode colour may be a design-system colour by reference: in an export, its marker, so dark-mode rules in <head> follow it.
     dark: tokens.dark ? Object.fromEntries(Object.entries(tokens.dark).map(([key, value]) => [key, resolveColour(tokens, value)])) : undefined,
     // An email with no language set is in English, as translations and the legacy format already take it. Without one, mjml writes "und".

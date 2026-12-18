@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { canvasPointer, pointerTarget } from './canvasPointer'
-import { zoomAt, wheelZoomFactor, FAR_ZOOM, isTyping, leaveFrameText, scrollsItself } from './canvasView'
+import { zoomAt, wheelZoomFactor, FAR_ZOOM, isTyping, leaveTyping, scrollsItself } from './canvasView'
 
 /**
  * The pan-and-zoom surface. Trackpad scroll pans, pinch or Ctrl/⌘ + scroll zooms at the cursor,
@@ -97,7 +97,7 @@ export default function CanvasViewport({ view, onViewChange, tool = 'select', on
       return
     }
     event.preventDefault()
-    if (event.button === 0) leaveFrameText()
+    if (event.button === 0) leaveTyping()
     drag.current = { ...point, view: viewRef.current, pointerId: event.pointerId, moved: false, background }
     root.current.setPointerCapture(event.pointerId)
     setPanning(true)

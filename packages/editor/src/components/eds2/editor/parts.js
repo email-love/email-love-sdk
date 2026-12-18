@@ -1,3 +1,4 @@
+import { enforcedMaxLength } from '../../../../../core/src/edsFieldLimits.mjs'
 /**
  * Which parts of a component belong together, and filling them from a Mise product.
  *
@@ -43,8 +44,9 @@ const linkish = (f) => f.type === 'link'
 
 function fit(text, field) {
   const t = String(text)
-  if (!field.max_length || t.length <= field.max_length) return t
-  return t.slice(0, Math.max(1, field.max_length - 1)).trimEnd() + '…'
+  const limit = enforcedMaxLength(field)
+  if (!limit || t.length <= limit) return t
+  return t.slice(0, Math.max(1, limit - 1)).trimEnd() + '…'
 }
 
 /**

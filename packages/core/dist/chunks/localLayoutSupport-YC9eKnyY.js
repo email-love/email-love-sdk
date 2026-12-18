@@ -1,4 +1,4 @@
-import { j as x } from "./edsContent-B48V_YkK.js";
+import { F as u } from "./edsContent-MJpWfzkq.js";
 function a(e, t, n) {
   if (Object.is(e, t)) return !0;
   if (typeof e != "object" || typeof t != "object" || e === null || t === null || Object.getPrototypeOf(e) !== Object.getPrototypeOf(t)) return !1;
@@ -15,7 +15,21 @@ function a(e, t, n) {
   const o = Object.keys(e);
   return o.length !== Object.keys(t).length ? !1 : o.every((i) => Object.prototype.hasOwnProperty.call(t, i) && a(e[i], t[i], n));
 }
-const p = (e, t) => a(e, t, /* @__PURE__ */ new Map()), u = [
+const y = (e, t) => a(e, t, /* @__PURE__ */ new Map()), c = (e) => {
+  const t = Number(e);
+  return Number.isFinite(t) && t > 0 ? t : null;
+};
+function w(e) {
+  return !e || e.max_length_enforced === !1 ? null : c(e.max_length);
+}
+function x(e) {
+  return Array.isArray(e) ? e.map((t) => {
+    if (!t || typeof t != "object") return t;
+    let n = t;
+    return c(t.max_length) != null && t.max_length_enforced === void 0 && (n = { ...n, max_length_enforced: !1 }), Array.isArray(t.item_fields) && (n = { ...n, item_fields: x(t.item_fields) }), n;
+  }) : e;
+}
+const g = [
   {
     key: "ueds_layout_1",
     template: `<mj-wrapper padding="0" background-color="{{tokens.color.surface}}">
@@ -2302,36 +2316,37 @@ const p = (e, t) => a(e, t, /* @__PURE__ */ new Map()), u = [
       }
     ]
   }
-], c = "starting_content", y = /* @__PURE__ */ new Set(["text", "image", "button", "divider", "spacer", "product_feed"]), g = /* @__PURE__ */ new Set(["id", "kind", "text", "image", "label", "url", "height", "text_style"]), s = (e) => e !== null && typeof e == "object" && !Array.isArray(e), r = (e, t) => {
+], p = "starting_content", k = /* @__PURE__ */ new Set(["text", "image", "button", "divider", "spacer", "product_feed"]), b = /* @__PURE__ */ new Set(["id", "kind", "text", "image", "label", "url", "height", "text_style"]), s = (e) => e !== null && typeof e == "object" && !Array.isArray(e), r = (e, t) => {
   if (Array.isArray(e)) return Array.isArray(t) && e.length === t.length && e.every((l, o) => r(l, t[o]));
   if (!s(e) || !s(t)) return e === t;
   const n = Object.keys(e);
   return n.length === Object.keys(t).length && n.every((l) => Object.hasOwn(t, l) && r(e[l], t[l]));
-}, m = ({ default: e, [c]: t, ...n }) => n;
-function k(e, t) {
+}, m = ({ default: e, [p]: t, ...n }) => n;
+function f(e, t) {
   return Array.isArray(e) && Array.isArray(t) && e.length === t.length && e.every((n, l) => s(n) && s(t[l]) && r(m(n), m(t[l])));
 }
-function b(e) {
+function h(e) {
   const t = /* @__PURE__ */ new Set();
   for (const n of e) {
     const l = n?.default;
     if (!Array.isArray(l) || l.length > (n.max_items ?? 1 / 0)) return !1;
     for (const o of l) {
-      if (!s(o) || !y.has(o.kind) || typeof o.id != "string" || !o.id.trim() || o.id !== o.id.trim() || o.id.length > 100 || t.has(o.id) || Object.keys(o).some((i) => !g.has(i) && !(o.kind === "product_feed" && i === "content")) || o.kind === "product_feed" && (!s(o.content) || x("product_feed", o.content).errors.length)) return !1;
+      if (!s(o) || !k.has(o.kind) || typeof o.id != "string" || !o.id.trim() || o.id !== o.id.trim() || o.id.length > 100 || t.has(o.id) || Object.keys(o).some((i) => !b.has(i) && !(o.kind === "product_feed" && i === "content")) || o.kind === "product_feed" && (!s(o.content) || u("product_feed", o.content).errors.length)) return !1;
       t.add(o.id);
     }
   }
   return !0;
 }
-const f = (e, t) => k(e, t) && b(e), h = (e) => Array.isArray(e) && e.length > 0 && e.every((t) => t?.[c] === !0), _ = new Map(u.map(({ key: e, template: t, fields: n }) => [e, { template: t, fields: n }]));
-function q(e) {
-  const t = _.get(e?.key);
-  return !t || e.missingVersion || e.template !== t.template ? !1 : p(e.fields, t.fields) ? !0 : h(e.fields) && f(e.fields, t.fields);
-}
+const _ = (e, t) => f(e, t) && h(e), q = (e) => Array.isArray(e) && e.length > 0 && e.every((t) => t?.[p] === !0), j = new Map(g.map(({ key: e, template: t, fields: n }) => [e, { template: t, schemas: [n, x(n)] }]));
 function v(e) {
-  return { ...e, localLayoutSupported: q(e) };
+  const t = j.get(e?.key);
+  return !t || e.missingVersion || e.template !== t.template ? !1 : t.schemas.some((n) => y(e.fields, n) || q(e.fields) && _(e.fields, n));
+}
+function C(e) {
+  return { ...e, localLayoutSupported: v(e) };
 }
 export {
-  v as e,
-  q as s
+  w as a,
+  C as e,
+  v as s
 };

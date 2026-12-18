@@ -1,10 +1,10 @@
 import { useEffect, useId, useMemo, useRef, useState } from 'react'
-import { Box, ChevronRight, ChevronsDownUp, ChevronsUpDown, Columns2, Code2, Share2, Table2, Zap, Image, Layers, Link, List, Lock, Mail, Minus, MousePointer2, Rows3, SlidersHorizontal, Type, UnfoldVertical, GalleryHorizontal, ListCollapse, Menu, Search, MoreHorizontal } from 'lucide-react'
+import { Box, ChevronRight, ChevronsDownUp, ChevronsUpDown, Columns2, Code2, Share2, Table2, Zap, Image, Layers, Link, List, Lock, Mail, Minus, MousePointer2, Rows3, SlidersHorizontal, Type, UnfoldVertical, GalleryHorizontal, ListCollapse, Menu, Search, MoreHorizontal, Timer, ListChecks, Gauge, Star } from 'lucide-react'
 import { buildLayerTree, flattenLayerTree, selectedLayer } from './editorLayerTree.js'
 import { BlockIcon } from './blockIcon.js'
 import './layer-browser.css'
 
-const icons = { body: Mail, row: Rows3, component: Box, column: Columns2, text: Type, rich_text: Type, image: Image, button: MousePointer2, divider: Minus, spacer: UnfoldVertical, list: List, item: Box, link: Link, social: Share2, table: Table2, carousel: GalleryHorizontal, product_feed: GalleryHorizontal, accordion: ListCollapse, navbar: Menu, nested: Rows3, html: Code2, zembula: Zap }
+const icons = { body: Mail, row: Rows3, component: Box, column: Columns2, text: Type, rich_text: Type, image: Image, button: MousePointer2, divider: Minus, spacer: UnfoldVertical, list: List, item: Box, link: Link, social: Share2, table: Table2, carousel: GalleryHorizontal, product_feed: GalleryHorizontal, accordion: ListCollapse, navbar: Menu, nested: Rows3, html: Code2, zembula: Zap, timer: Timer, poll: ListChecks, nps: Gauge, rating: Star }
 
 export default function LayerBrowser({ blocks = [], componentFor, selected = null, focusPath = null, onSelect, capabilities = null, name = 'Email', actionsFor = null, active = true }) {
   const tree = useMemo(() => buildLayerTree(blocks, componentFor, capabilities), [blocks, componentFor, capabilities])

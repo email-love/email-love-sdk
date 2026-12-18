@@ -47,8 +47,8 @@ export function phoneChanges(document, nameFor = block => block.component, compo
         const ts = item?.text_style
         if (!ts || !(ts.phone || ts.showOn)) return
         const phone = ts.phone || {}
-        const words = plainText(item.kind === 'button' ? item.label : item.text)
-        out.push({ blockId: block.id, path: `${key}[${index}]`, label: `${item.kind === 'button' ? 'Button' : 'Text'}${words ? ` · ${words.slice(0, 24)}${words.length > 24 ? '…' : ''}` : ''}`,
+        const words = ['timer', 'poll', 'nps', 'rating'].includes(item.kind) ? '' : plainText(item.kind === 'button' ? item.label : item.text)
+        out.push({ blockId: block.id, path: `${key}[${index}]`, label: `${{ button: 'Button', timer: 'Timer', poll: 'Poll', nps: 'NPS', rating: 'Rating' }[item.kind] || 'Text'}${words ? ` · ${words.slice(0, 24)}${words.length > 24 ? '…' : ''}` : ''}`,
           what: [phone.fontSize !== undefined && `Size ${phone.fontSize}`, phone.lineHeight !== undefined && `Line ${phone.lineHeight}`, phone.textAlign && ALIGN[phone.textAlign],
             ['paddingTop', 'paddingRight', 'paddingBottom', 'paddingLeft'].some(side => phone[side] !== undefined) && 'Padding', SHOWN[ts.showOn]].filter(Boolean).join(', ') })
       })

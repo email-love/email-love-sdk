@@ -3,8 +3,9 @@
  * Insights, the /check route, export, ESP pushes and test sends, so what Insights says will block
  * is exactly what export refuses.
  *
- *   runEmailChecks({ teamPolicy, tags, utmDefaults, components }, document, { validation, html, sizeHtml, basis, extraText })
+ *   runEmailChecks({ teamPolicy, tags, utmDefaults, components }, document, { validation, html, sizeHtml, basis, extraText, esp })
  *     → { checks, teamChecks: { version, modes, results }, blocking }
+ * esp: where it's going, when that's known to differ from the email's own choice (an export or push).
  *
  * Each built-in check (link, merge tags, size, starter text, unsubscribe, outdated components,
  * tracking) takes its design system's Off / Warn / Block choice (teamChecks.js); a failure under
@@ -67,9 +68,9 @@ function leveled(finding, mode) {
   return { ...finding, level: 'error', mode }
 }
 
-export function runEmailChecks(context, document, { validation, html = '', sizeHtml = html, basis = 'export', extraText = '' }) {
+export function runEmailChecks(context, document, { validation, html = '', sizeHtml = html, basis = 'export', extraText = '', esp = document.esp }) {
   const modes = checkModes(context.teamPolicy)
-  const found = emailChecks({ document, blocks: validation.blocks, errors: validation.errors, warnings: validation.warnings, exportHtml: sizeHtml, knownProducts: Number(context.knownProducts) || 0, siteFacts: context.siteFacts || null })
+  const found = emailChecks({ document, blocks: validation.blocks, errors: validation.errors, warnings: validation.warnings, exportHtml: sizeHtml, knownProducts: Number(context.knownProducts) || 0, siteFacts: context.siteFacts || null, esp })
   for (const label of unknownTags(`${html}\n${document.subject || ''}\n${document.preheader || ''}\n${extraText}`, context.tags)) {
     found.push({ level: 'warning', check: 'merge_tag', message: `Merge tag "${label}" isn't set up for this workspace, so it will show as plain text`, block: null, field: null })
   }
@@ -80,9 +81,13 @@ export function runEmailChecks(context, document, { validation, html = '', sizeH
   // Words to avoid, from AI knowledge (loadActionContext reads them): subject, preview text and every text part.
   found.push(...avoidedWordFindings(document, validation.blocks, context.voiceWords || []))
   const utm = effectiveUtm(context.utmDefaults, document.utm)
+  // Customer.io can add UTMs of its own after the push, where Builder can't see them: asking for more here doubles them. Said as
+  // a note, unless the design system chose Block for links without tracking.
   found.push(Object.keys(utm).length
     ? { level: 'info', check: 'tracking', message: `Links get tracking: ${Object.entries(utm).map(([key, value]) => `${key}=${value}`).join(', ')}`, block: null, field: null }
-    : { level: 'warning', check: 'tracking', message: 'Links have no UTM tracking. Add it under Tracking.', block: null, field: null })
+    : esp === 'customerio'
+      ? { level: modes.tracking === 'block' ? 'warning' : 'info', check: 'tracking', message: 'These links have no UTMs from Builder. Customer.io can add its own under URL Parameters in its workspace settings, so add UTMs in one place only.', block: null, field: null }
+      : { level: 'warning', check: 'tracking', message: 'Links have no UTM tracking. Add it under Tracking.', block: null, field: null })
 
   const checks = []
   for (const finding of found) {

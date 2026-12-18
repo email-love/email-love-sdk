@@ -1,4 +1,36 @@
-# Editor changelog
+# Changelog
+
+## Editor 0.8.0, Core 0.2.0 and CLI 0.2.0 · December 18, 2026
+
+### Emails
+
+- Nested columns stack on phones, and their items keep their phone settings.
+- Social icons wrap on phones instead of making the email wider than the screen.
+- Text after a nested button or nested social icons starts below them.
+- GIFs keep their shape in Outlook 2019.
+- Buttons from the included components fit inside their row.
+- In dark mode, a badge beside the logo is no longer replaced by the logo.
+
+### Editor
+
+- Each email can have its own background color, in Email settings.
+- "Show on" works for items inside nested columns.
+- A setting you are still typing is saved when you click somewhere else.
+- A button's label keeps what you type after its link changes.
+
+### Core
+
+- Fields accept `max_length_enforced: false`, which makes `max_length` guidance instead of a limit. Fields without it are still limited.
+
+### CLI
+
+- The CLI uses Core 0.2.0 and Editor 0.8.0.
+
+### Upgrade from Editor 0.7.0 or Core 0.1.2
+
+Saved documents and design systems work as they are. Emails with nested columns or social icons can look different on phones because of the fixes above, so check your saved emails before you release.
+
+Timers, polls, ratings, images that change on a date and calendar buttons need Email Love's servers. They are part of the hosted Builder and the editor does not offer them.
 
 ## 0.7.0 · December 12, 2026
 

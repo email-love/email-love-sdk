@@ -38,6 +38,8 @@ export const isTransparentRow = style => isTransparent(style?.backgroundColor) |
  * (the surface colour), so brand changes carry through.
  */
 export const emailContentBackground = email => /^#[0-9a-f]{6}$/i.test(email?.contentBackground || '') ? email.contentBackground : null
+/** An email's own Background (Email settings), the color around it, or null to follow its design system's page color. */
+export const emailPageBackground = email => typeof email?.pageBackground === 'string' && /^#[0-9a-f]{6}$/i.test(email.pageBackground) ? email.pageBackground : null
 /** Whether an email draws its content area: it has a transparent row, or a Content background of its own. */
 export const drawsContentArea = (email, styleOf = block => block?.fields?.layout_style) => !!emailContentBackground(email) || (email?.blocks || []).some(block => isTransparentRow(styleOf(block)))
 
@@ -116,6 +118,19 @@ export function layoutColumnInnerWidths(style, count, emailWidth) {
     const column = style?.columns?.[`column_${index + 1}`] || {}
     return row * share / 100 - (column.paddingLeft || 0) - (column.paddingRight || 0)
   })
+}
+// A narrower phone's width: what fits there fits 375 too (wordFit.js fits a row's words to the same).
+export const PHONE_WIDTH = 360
+/**
+ * The same on a phone: columns that stack are as wide as the row, ones that stay side by side keep their shares, and phone
+ * padding takes the place of the desktop's.
+ */
+export function phoneColumnInnerWidths(style, count) {
+  const columns = Object.fromEntries(layoutColumnWidths(style, count).map((share, index) => {
+    const key = `column_${index + 1}`, column = style?.columns?.[key]
+    return [key, { ...column, ...column?.phone, width: style?.stackOnMobile === false ? share : 100 }]
+  }))
+  return layoutColumnInnerWidths({ ...style, ...style?.phone, columns }, count, PHONE_WIDTH)
 }
 /** The room an item's own content has in a column that wide; in a nested section's column, when `nestedColumns` is its count. */
 export function itemContentWidth(columnInnerWidth, nestedColumns = 0) {

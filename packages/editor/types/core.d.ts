@@ -5,7 +5,7 @@ export type Field = {
   key: string; type: FieldType; label: string
   default?: unknown; required?: boolean; required_if?: string; visible_if?: unknown; group?: string; hint?: string
   optional?: 'on' | 'off' | false
-  max_length?: number; min?: number; max?: number; min_items?: number; max_items?: number
+  max_length?: number; max_length_enforced?: boolean; min?: number; max?: number; min_items?: number; max_items?: number
   options?: Array<string | { value: string; label?: string }>; item_fields?: Field[]
 }
 export type Component = {

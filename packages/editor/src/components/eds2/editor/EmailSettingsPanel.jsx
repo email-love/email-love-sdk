@@ -108,18 +108,20 @@ export default function EmailSettingsPanel({ espAccounts = () => [], ds, doc, up
   }, `utm:${key}`)
   const t = ds.tokens || {}
   const swatch = color => <span className="cc-brand-swatch" style={{ background: color }} aria-hidden="true" />
-  // The email's own Content background: behind rows with no colour of their own (new rows start that way). Blank, it
-  // follows the brand's Content background, so a brand change carries through.
-  const setContentBackground = value => update(d => {
-    const { contentBackground: _old, ...rest } = d
-    return value ? { ...rest, contentBackground: value } : rest
-  }, 'contentBackground')
+  // The email's own Background (the color around it) and Content background (behind rows with no colour of their own; new
+  // rows start that way). Blank, each follows the brand's, so a brand change carries through.
+  const setOwnColor = (key, value) => update(d => {
+    const { [key]: _old, ...rest } = d
+    return value ? { ...rest, [key]: value } : rest
+  }, key)
+  const ownColor = (label, key, fallback) => <span className="cc-content-background">
+    <ColorInput label={label} value={doc[key] || ''} placeholder={fallback} palette={paletteSwatches(t.color)} disabled={readOnly} onChange={value => setOwnColor(key, value)} />
+  </span>
+  const useBrands = (label, key) => doc[key] && !readOnly && <button type="button" className="eds-setting-link" aria-label={`Use the brand’s ${label}`} onClick={() => setOwnColor(key, null)}>Use brand’s</button>
   const brand = [
     ['Email width', `${tokenAt(t, 'layout.width', 600)}px`],
-    ['Background', <>{swatch(tokenAt(t, 'color.background', '#f4f4f4'))}{tokenAt(t, 'color.background', '#f4f4f4')}</>],
-    ['Content background', <span className="cc-content-background">
-      <ColorInput label="Content background" value={doc.contentBackground || ''} placeholder={tokenAt(t, 'color.surface', '#ffffff')} palette={paletteSwatches(t.color)} disabled={readOnly} onChange={setContentBackground} />
-    </span>],
+    ['Background', ownColor('Background', 'pageBackground', tokenAt(t, 'color.background', '#f4f4f4'))],
+    ['Content background', ownColor('Content background', 'contentBackground', tokenAt(t, 'color.surface', '#ffffff'))],
     ['Phone margin', `${tokenAt(t, 'layout.gutter_mobile', 20)}px`],
     ['Heading font', tokenAt(t, 'font.heading.family', tokenAt(t, 'font.body.family', 'Inherit'))],
     ['Body font', tokenAt(t, 'font.body.family', 'Inherit')],
@@ -210,8 +212,10 @@ export default function EmailSettingsPanel({ espAccounts = () => [], ds, doc, up
         <dl className="cc-brand-list">
           {brand.map(([label, value]) => <div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}
         </dl>
+        <span className="cc-field-hint"><span>Background is the color around the email. Blank, it follows the brand’s.</span>
+          {useBrands('background', 'pageBackground')}</span>
         <span className="cc-field-hint"><span>Content background is behind rows with no color of their own, at email width. Blank, it follows the brand’s.</span>
-          {doc.contentBackground && !readOnly && <button type="button" className="eds-setting-link" onClick={() => setContentBackground(null)}>Use brand’s</button>}</span>
+          {useBrands('content background', 'contentBackground')}</span>
         {onOpenBrandStyles && <button type="button" className="cc-secondary cc-settings-brand" onClick={onOpenBrandStyles}><Palette size={14} aria-hidden="true" />Open brand styles</button>}
         {onUpdateBrandStyles
           ? <span className="cc-field-hint eds-brand-update"><span>The design system’s brand styles changed after this email was made.</span><button type="button" className="eds-setting-link" onClick={onUpdateBrandStyles}>Update brand styles</button></span>

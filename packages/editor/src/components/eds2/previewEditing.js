@@ -467,6 +467,27 @@ export function setupPreview(doc, fieldMap = [], handlers = {}) {
   const permitted = binding => !!binding && binding.available && !handlers.readOnly && (handlers.canEdit ? handlers.canEdit(binding.field) : !binding.field.locked)
   const visible = binding => permitted(binding) && [...binding.span.getClientRects()].some(rect => rect.width > 0 && rect.height > 0) && !['hidden', 'collapse'].includes(doc.defaultView.getComputedStyle(binding.span).visibility)
   const selection = () => doc.defaultView.getSelection()
+  // A place in a part's words, counted in characters from their start, and the cursor (or a selection) put back there.
+  const placeIn = (span, node, offset) => {
+    const before = doc.createRange()
+    before.selectNodeContents(span)
+    before.setEnd(node, offset)
+    return before.toString().length
+  }
+  const selectIn = (span, start, end = start) => {
+    const range = doc.createRange()
+    range.selectNodeContents(span)
+    const at = place => {
+      for (const node of textNodes(span)) {
+        if (place <= node.nodeValue.length) return [node, place]
+        place -= node.nodeValue.length
+      }
+      return [span, span.childNodes.length]
+    }
+    range.setStart(...at(start)); range.setEnd(...at(end))
+    const sel = selection()
+    sel.removeAllRanges(); sel.addRange(range); savedRange = range.cloneRange()
+  }
   const stateButtons = []
   const query = (fn, name) => { try { return doc[fn](name) } catch { return null } }
   const refreshStates = () => {
@@ -871,15 +892,25 @@ export function setupPreview(doc, fieldMap = [], handlers = {}) {
   return {
     select,
     editableFields: () => spans.filter(visible).map(({ field }) => ({ block: field.block, path: field.path, type: field.type })),
-    focusField(block, path) {
+    // at: where to put the cursor, { start, end } as typing() gives them; else the browser's own place.
+    focusField(block, path, at = null) {
       const binding = spans.find(s => s.field.block === block && s.field.path === path && visible(s))
       if (!binding) return false
       binding.span.focus()
-      return doc.activeElement === binding.span
+      if (doc.activeElement !== binding.span) return false
+      if (Number.isInteger(at?.start)) selectIn(binding.span, at.start, at.end)
+      return true
     },
     isEditing: editing,
     reposition: positionToolbar,
-    activeField: () => active?.field || null,
+    /** The part being typed in and where its cursor or selection is, for focusField() after a redraw; null when none is. */
+    typing() {
+      if (!editing()) return null
+      const { span, field } = active, sel = selection()
+      const live = sel.rangeCount ? sel.getRangeAt(0) : null
+      const range = [live, savedRange].find(r => r && span.contains(r.startContainer) && span.contains(r.endContainer))
+      return { block: field.block, path: field.path, ...(range ? { start: placeIn(span, range.startContainer, range.startOffset), end: placeIn(span, range.endContainer, range.endOffset) } : {}) }
+    },
     patch(readValue) {
       for (const binding of spans) {
         const next = readValue(binding.field)
@@ -897,24 +928,11 @@ export function setupPreview(doc, fieldMap = [], handlers = {}) {
         }
         if (binding.value() !== value) {
           const sel = selection()
-          let offset = null
-          if (doc.activeElement === binding.span && sel.rangeCount && binding.span.contains(sel.focusNode)) {
-            const before = doc.createRange()
-            before.selectNodeContents(binding.span)
-            before.setEnd(sel.focusNode, sel.focusOffset)
-            offset = before.toString().length
-          }
+          const offset = doc.activeElement === binding.span && sel.rangeCount && binding.span.contains(sel.focusNode)
+            ? placeIn(binding.span, sel.focusNode, sel.focusOffset) : null
           if (binding.field.type === 'text') showText(binding.span, value)
           else showRich(binding.span, value)
-          if (offset !== null) {
-            const caret = doc.createRange()
-            caret.selectNodeContents(binding.span); caret.collapse(false)
-            for (const node of textNodes(binding.span)) {
-              if (offset <= node.nodeValue.length) { caret.setStart(node, offset); caret.collapse(true); break }
-              offset -= node.nodeValue.length
-            }
-            sel.removeAllRanges(); sel.addRange(caret); savedRange = caret.cloneRange()
-          }
+          if (offset !== null) selectIn(binding.span, offset)
         }
         const styleHost = binding.span.closest('[data-eds-text-base]')
         const styles = handlers.getTextStyle?.(binding.field)

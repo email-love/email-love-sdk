@@ -1,6 +1,9 @@
 import { PRODUCT_STYLE } from './edsProductFeed.mjs'
 import { normalizeLayoutStyle } from './edsLayoutStyle.mjs'
+import { normalizeImageChange } from './edsImageChange.mjs'
 import { BASIC_KINDS, ADVANCED_KINDS, CONTENT_KINDS, createAdvancedContent, normalizeContent, rowColumnOnly } from './edsContent.mjs'
+import { TIMER_LOOK } from './edsTimer.mjs'
+import { NPS_LOOK, POLL_LOOK, RATING_LOOK } from './edsAnswers.mjs'
 import { WEB_SAFE_FAMILIES, fontStack, isEmailFont, isWebSafeFont } from './edsFonts.mjs'
 import { BUTTON_STYLE_KEY, buttonBorder, buttonStyleOf, outlineWidth } from './edsButtonStyles.mjs'
 import { isColourReference, resolveColour } from './edsDynamicBranding.mjs'
@@ -20,6 +23,15 @@ export const LAYOUT_TEXT_STYLE_KEYS = ['textStyle', 'buttonStyle', 'fontFamily',
 // be detached into rows that look the same).
 // plated: the picture has its own background drawn in (a Figma import's eds-plated), so dark mode puts no tile behind it.
 export const LAYOUT_IMAGE_STYLE_KEYS = ['textAlign', 'imageWidth', 'borderRadius', ...LAYOUT_PADDING_KEYS, 'showOn', 'plated']
+// A timer's: the space round it and where it shows. Its look is part of its content (edsTimer.mjs TIMER_LOOK).
+export const LAYOUT_TIMER_STYLE_KEYS = [...LAYOUT_PADDING_KEYS, 'showOn']
+/** The kinds of content with settings of their own in text_style. */
+export const STYLED_KINDS = ['text', 'button', 'image', 'timer', 'poll', 'nps', 'rating']
+/** Kinds whose own settings hold their look, so a row gives them only padding and where they show: a timer, a poll, an NPS question and a rating. */
+export const BOXED_KINDS = ['timer', 'poll', 'nps', 'rating']
+/** Whether this kind of content can have this setting: any for text and buttons, a few for a picture or a timer. */
+export const layoutStyleAllowed = (kind, key, value) => kind === 'image' ? LAYOUT_IMAGE_STYLE_KEYS.includes(key) && value !== 'justify'
+  : BOXED_KINDS.includes(kind) ? LAYOUT_TIMER_STYLE_KEYS.includes(key) : STYLED_KINDS.includes(kind)
 // Up to the widest email a design system can be (a 740px design system's 736px hero was capped at 640, 25 Nov 2026).
 export const IMAGE_WIDTH = [16, 1200]
 // What a phone may change on a text or button: only what differs from desktop.
@@ -115,11 +127,10 @@ export function layoutTextCSS(style = {}, kind = 'text', tokens = null) {
   return css
 }
 
-/** Safe CSS overrides for a canonical text, button or picture item (a picture's own keys only). Missing values inherit brand tokens. */
+/** Safe CSS overrides for a canonical text, button, picture or timer item (the last two: their own keys only). Missing values inherit brand tokens. */
 export function normalizedLayoutTextStyle(item) {
-  if (!item || !['text', 'button', 'image'].includes(item.kind) || !item.text_style || typeof item.text_style !== 'object' || Array.isArray(item.text_style)) return {}
-  const kept = item.kind === 'image' ? ([key, value]) => LAYOUT_IMAGE_STYLE_KEYS.includes(key) && value !== 'justify' : () => true
-  return Object.fromEntries(Object.entries(item.text_style).filter(entry => validStyle(...entry) && kept(entry)))
+  if (!item || !STYLED_KINDS.includes(item.kind) || !item.text_style || typeof item.text_style !== 'object' || Array.isArray(item.text_style)) return {}
+  return Object.fromEntries(Object.entries(item.text_style).filter(entry => validStyle(...entry) && layoutStyleAllowed(item.kind, ...entry)))
 }
 
 const KINDS = BASIC_KINDS
@@ -313,12 +324,13 @@ export function editLayoutFields(component, fields = {}, operation, {
     const item = source.items[index]
     const content = source.field.item_fields.find(field => field.key === ({ button: 'label', image: 'image' }[item.kind] || 'text'))
     const styleField = source.field.item_fields.find(field => field.key === 'text_style')
-    if (!['text', 'button', 'image'].includes(item.kind) || !content || canEditField(content) !== true || (styleField && canEditField(styleField) !== true)) return fail(fields, 'This content does not allow text styling.')
+    if (!STYLED_KINDS.includes(item.kind) || !content || canEditField(content) !== true || (styleField && canEditField(styleField) !== true)) return fail(fields, 'This content does not allow text styling.')
     if (!record(operation.patch) || Object.entries(operation.patch).some(([key, value]) => value === null ? !LAYOUT_TEXT_STYLE_KEYS.includes(key) : !validStyle(key, value))) return fail(fields, 'Choose a supported font, size, color or text style.')
     // A box is a text's only (a button has its own fill and outline).
     if (item.kind !== 'text' && Object.keys(operation.patch).some(key => TEXT_BOX_KEYS.includes(key))) return fail(fields, 'Only text can have a box round it.')
     // A picture has a picture's settings only.
     if (item.kind === 'image' && Object.keys(operation.patch).some(key => !LAYOUT_IMAGE_STYLE_KEYS.includes(key) || (key === 'textAlign' && operation.patch[key] === 'justify'))) return fail(fields, 'Choose where the picture sits, its width, corners or padding.')
+    if (BOXED_KINDS.includes(item.kind) && Object.keys(operation.patch).some(key => !LAYOUT_TIMER_STYLE_KEYS.includes(key))) return fail(fields, `Choose the ${{ timer: 'timer', poll: 'poll', nps: 'NPS question', rating: 'rating' }[item.kind]}’s padding or where it shows.`)
     const style = { ...normalizedLayoutTextStyle(item) }
     for (const [key, value] of Object.entries(operation.patch)) {
       if (value === null) delete style[key]
@@ -356,19 +368,33 @@ export function editLayoutFields(component, fields = {}, operation, {
             : item.kind === 'html' ? content.html
             : item.kind === 'carousel' ? content.images.length
             : item.kind === 'accordion' ? content.rows.length
-            : item.kind === 'navbar' ? [content.links.length, content.align, content.color, content.size, content.bold, content.underline, content.gap] : null
+            : item.kind === 'navbar' ? [content.links.length, content.align, content.color, content.size, content.bold, content.underline, content.gap]
+            : item.kind === 'timer' ? TIMER_LOOK.map(key => content[key])
+            : item.kind === 'poll' ? POLL_LOOK.map(key => content[key])
+            : item.kind === 'rating' ? RATING_LOOK.map(key => content[key])
+            : item.kind === 'nps' ? NPS_LOOK.map(key => content[key]) : null
           if (JSON.stringify(structure(before)) !== JSON.stringify(structure(after))) return fail(fields, 'This template’s layout and styling are fixed. Edit the content or ask a design system owner to change the template.')
         }
         patch.content = checked.value
       } else if (key === 'image') {
-        if (!record(value) || Object.keys(value).some(name => !['src', 'alt', 'decorative'].includes(name))
-          || Object.entries(value).some(([name, val]) => typeof val !== (name === 'decorative' ? 'boolean' : 'string'))) return fail(fields, 'Choose an image URL, alt text and decorative setting.')
+        // change: the image it becomes on a date (edsImageChange.mjs), null to switch that off. Anything else keeps it.
+        const { change, ...picture } = record(value) ? value : {}
+        if (!record(value) || Object.keys(picture).some(name => !['src', 'alt', 'decorative'].includes(name))
+          || Object.entries(picture).some(([name, val]) => typeof val !== (name === 'decorative' ? 'boolean' : 'string'))) return fail(fields, 'Choose an image URL, alt text and decorative setting.')
+        if (change !== undefined && change !== null) {
+          if (source.nested) return fail(fields, 'An image inside a nested section can’t change on a date.')
+          const checked = normalizeImageChange(change)
+          if (checked.errors.length) return fail(fields, checked.errors[0])
+          patch.image = { ...picture, change: checked.value }
+        }
       } else if (key === 'height') {
         if (typeof value !== 'number' || !Number.isFinite(value) || value < 0 || value > 200) return fail(fields, 'Spacer height must be between 0 and 200 pixels.')
       } else if (typeof value !== 'string') return fail(fields, 'Enter text for this content field.')
     }
     if (!Object.keys(patch).length) return { fields, error: '' }
-    source.items[index] = { ...item, ...patch, ...(own(patch, 'image') ? { image: { src: '', alt: '', decorative: false, ...item.image, ...patch.image } } : {}) }
+    const next = { ...item, ...patch, ...(own(patch, 'image') ? { image: { src: '', alt: '', decorative: false, ...item.image, ...patch.image } } : {}) }
+    if (next.image?.change === null) delete next.image.change
+    source.items[index] = next
     return finish(source)
   }
   if (operation.type === 'remove') {
@@ -384,6 +410,7 @@ export function editLayoutFields(component, fields = {}, operation, {
   if (!destination) return fail(fields, 'Select a destination column in this row.')
   if (!editable(destination)) return fail(fields, 'The destination column is locked or view only.')
   if (destination.nested && rowColumnOnly(source.items[index].kind)) return fail(fields, source.items[index].kind === 'nested' ? 'Nested sections cannot be placed inside another nested section.' : 'A carousel, accordion or navbar has to sit in a row’s column, not in a nested section.')
+  if (destination.nested && source.items[index].kind === 'image' && source.items[index].image?.change) return fail(fields, 'An image inside a nested section can’t change on a date. Switch off “Change on a date” first.')
   const same = source.key === destination.key
   if (!indexIn(operation.toIndex, destination.items.length, !same)) return fail(fields, 'That destination changed. Select it again.')
   if (!same && destination.items.length >= 12) return fail(fields, 'Each column allows up to 12 blocks.')

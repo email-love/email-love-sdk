@@ -60,6 +60,7 @@ import { PortalRoot } from '../components/ui/portalRoot'
 import { layoutContentColumns, layoutPathInfo, normalizedLayoutTextStyle } from '../components/eds2/editor/layoutContent'
 import { localLayoutProjection } from '../components/eds2/editor/localLayoutProjection'
 import { drawsContentArea, emailContentBackground } from '../components/eds2/editor/layoutStyle'
+import { frameColorOf } from '../components/eds2/editor/frameColor'
 import { projectLayoutStyles } from '../components/eds2/editor/liveLayoutStyles'
 import { projectColorFields } from '../components/eds2/editor/liveColorFields'
 import { projectOptionalParts } from '../components/eds2/editor/liveOptionalParts'
@@ -97,8 +98,10 @@ const LIBRARY_SECTIONS = [
 const NONE = []
 const NO_ACCOUNTS = () => NONE
 const NO_UTM_DEFAULTS = {}
-// Blocks that need the Builder's own connections.
-const BUILDER_BLOCKS = ['zembula', 'product_feed']
+// Blocks that need the Builder's own connections, or its server (a Timer's picture is drawn there each time it's opened).
+const BUILDER_BLOCKS = ['zembula', 'product_feed', 'timer', 'poll', 'nps', 'rating']
+// And an image's Change on a date, which its server answers too.
+const ROW_HIDE = [...BUILDER_BLOCKS, 'imageChange']
 const NO_DESIGN_SYSTEM = { tokens: {}, components: [] }
 const STARTER_ASSET_BASE = 'https://app.emaillove.com' // as Core's starter.js; kept here so the starter itself loads only when needed
 const WEIGH_AFTER = 1200
@@ -311,7 +314,7 @@ export default function EmailLoveEditor({ designSystem, components, assetBase, e
     return item && ['text', 'button'].includes(item.kind) ? { address, item } : null
   }
   const width = ds.tokens?.layout?.width || 600
-  const background = /^#[0-9a-f]{3,8}$/i.test(ds.tokens?.color?.background || '') ? ds.tokens.color.background : '#ffffff'
+  const background = frameColorOf(doc, ds.tokens)
   const saveStatus = readOnly || !email?.save ? null : SAVE_STATUS[state.status] || null
   const phoneList = phoneChanges(doc, item => componentFor(item)?.name || item.component, componentFor)
   const darkFrame = preview ? { state: preview.dark ? 'ready' : renderError ? 'error' : 'loading', html: preview.dark || '', document: preview.of, fieldMap: preview.fieldMap || null } : { state: 'loading', html: '' }
@@ -438,7 +441,7 @@ export default function EmailLoveEditor({ designSystem, components, assetBase, e
                   </div> : null}
                   onEditCanvas={path => inlineFocusRef.current?.(selected, path)} inlineFields={inlineFields.filter(part => part.block === selected && !part.path.includes('[')).map(part => part.path)}
                   focusPath={focusPath} onClearFocus={() => setFocusPath(null)} onSelectPart={path => select(selected, path)}
-                  layoutEditor={{ hide: BUILDER_BLOCKS, mobileLocked: componentMobileLocked(component), selectedItemOnly: true, canChangeLayout: canEdit, canEditField, onOperation: row, onSelectPath: path => select(selected, path), canvasDropRef: layoutDropRef }}
+                  layoutEditor={{ hide: ROW_HIDE, mobileLocked: componentMobileLocked(component), selectedItemOnly: true, canChangeLayout: canEdit, canEditField, onOperation: row, onSelectPath: path => select(selected, path), canvasDropRef: layoutDropRef }}
                   responsive={{ disabled: !canEdit || componentMobileLocked(component), onChange: value => change(document => setResponsiveStyle(document, selected, value, component), `${selected}:responsive_style`) }}
                   spaceAbove={{ value: block.spaceAbove || null, fallback: sectionStyle(ds.tokens || {}).space, first: index === 0, disabled: !canEdit, onChange: value => change(document => setSpaceAbove(document, selected, value), `${selected}:spaceAbove`) }}
                   parts={componentParts(component).length ? { fields: optionalFields(component), off: partsOff(component, block.fields), shown: field => partShown(field, block.fields, component), disabled: field => !canEditField(field),

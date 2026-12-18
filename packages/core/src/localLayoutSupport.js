@@ -1,4 +1,5 @@
 import { isDeepStrictEqual } from 'node:util'
+import { limitsAsGuides } from './edsFieldLimits.mjs'
 import { LAYOUT_ROWS } from './layoutRows.js'
 import { STARTING_CONTENT, hasStartingContentMark, isStartingContentOnly } from './edsLayoutStarting.mjs'
 
@@ -6,13 +7,14 @@ import { STARTING_CONTENT, hasStartingContentMark, isStartingContentOnly } from 
 // editing renderer. Similar names, source metadata and matching field names are
 // insufficient: a designer may have changed layout or conditional rendering.
 // Starting content is not part of that: the renderer works from each email's own rows.
-const supported = new Map(LAYOUT_ROWS.map(({ key, template, fields }) => [key, { template, fields }]))
+// Recognize only the two complete schemas shipped by Builder. A partial edit is still custom.
+const supported = new Map(LAYOUT_ROWS.map(({ key, template, fields }) => [key, { template, schemas: [fields, limitsAsGuides(fields)] }]))
 
 export function supportsLocalLayout(component) {
   const expected = supported.get(component?.key)
   if (!expected || component.missingVersion || component.template !== expected.template) return false
-  if (isDeepStrictEqual(component.fields, expected.fields)) return true
-  return hasStartingContentMark(component.fields) && isStartingContentOnly(component.fields, expected.fields)
+  return expected.schemas.some(fields => isDeepStrictEqual(component.fields, fields) ||
+    (hasStartingContentMark(component.fields) && isStartingContentOnly(component.fields, fields)))
 }
 
 const withoutMark = fields => fields.map(({ [STARTING_CONTENT]: _mark, ...field }) => field)
@@ -26,8 +28,8 @@ export function markedLayoutFields(existing, fields, template) {
   const expected = supported.get(existing?.key)
   if (!expected || !Array.isArray(fields)) return fields
   const unmarked = withoutMark(fields)
-  if (template !== expected.template || !isStartingContentOnly(unmarked, expected.fields)) return unmarked
-  if (isDeepStrictEqual(unmarked, expected.fields)) return unmarked
+  if (template !== expected.template || !expected.schemas.some(schema => isStartingContentOnly(unmarked, schema))) return unmarked
+  if (expected.schemas.some(schema => isDeepStrictEqual(unmarked, schema))) return unmarked
   const untouched = template === existing.template && Array.isArray(existing.fields) && isDeepStrictEqual(unmarked, withoutMark(existing.fields))
   if (untouched && !supportsLocalLayout(existing)) return unmarked
   return fields.map(field => field[STARTING_CONTENT] === true ? field : { ...field, [STARTING_CONTENT]: true })

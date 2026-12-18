@@ -21,9 +21,12 @@ export function readableOn(colour, background, need = NEED) {
   return toward ? '#FFFFFF' : '#000000'
 }
 
-const fix = (colour, background, need) => {
+const fix = (colour, background, need, inks = []) => {
   if (!HEX6.test(colour || '') || !HEX6.test(background || '')) return colour
-  return contrast(colour, background) >= need && colour.toUpperCase() !== background.toUpperCase() ? colour : readableOn(colour, background, need) || colour
+  if (contrast(colour, background) >= need && colour.toUpperCase() !== background.toUpperCase()) return colour
+  // The design system's own words colours first (its Text, its page color), when one reads on this ground.
+  const own = inks.find(ink => HEX6.test(ink || '') && contrast(ink, background) >= need)
+  return own || readableOn(colour, background, need) || colour
 }
 const attr = (attrs, key) => new RegExp(`\\s${key}="([^"]*)"`, 'i').exec(attrs)?.[1]
 const setAttr = (attrs, key, value) => attrs.replace(new RegExp(`(\\s${key}=")[^"]*(")`, 'i'), `$1${value}$2`)
@@ -31,8 +34,10 @@ const CONTAINERS = new Set(['mj-wrapper', 'mj-section', 'mj-column', 'mj-group',
 
 /**
  * The section's MJML with its words readable. background: what's behind it when nothing in it sets a colour (the email's).
+ * inks: colours to use first, in order, for words that fall short (the design system's light and dark words colours), so a
+ * fixed colour is one of the brand's own rather than a mixed grey.
  */
-export function guardContrast(mjml, background = '#FFFFFF', need = NEED) {
+export function guardContrast(mjml, background = '#FFFFFF', need = NEED, inks = []) {
   const stack = [HEX6.test(background || '') ? background : null]
   const top = () => stack[stack.length - 1]
   return String(mjml || '').replace(/<(\/?)(mj-[a-z-]+)\b([^>]*?)(\/?)>([\s\S]*?)(?=<\/?mj-|$)/gi, (whole, closing, tag, attrs, self, after) => {
@@ -52,9 +57,9 @@ export function guardContrast(mjml, background = '#FFFFFF', need = NEED) {
       if (!ground) return whole
       let a = attrs
       const ink = attr(a, 'color')
-      if (ink) a = setAttr(a, 'color', fix(ink, ground, need))
+      if (ink) a = setAttr(a, 'color', fix(ink, ground, need, inks))
       // Inline colours in its words (a link, a span), against the same ground.
-      const words = after.replace(/(style="(?:[^"]*?[;\s])?color\s*:\s*)(#[0-9a-f]{6})/gi, (m, pre, hex) => pre + fix(hex, ground, need))
+      const words = after.replace(/(style="(?:[^"]*?[;\s])?color\s*:\s*)(#[0-9a-f]{6})/gi, (m, pre, hex) => pre + fix(hex, ground, need, inks))
       return `<${tag}${a}${self ? '/' : ''}>${words}`
     }
     if (name === 'mj-button') {
@@ -62,7 +67,7 @@ export function guardContrast(mjml, background = '#FFFFFF', need = NEED) {
       const ground = HEX6.test(fill || '') ? fill : top()
       const ink = attr(attrs, 'color')
       if (!ground || !ink) return whole
-      return `<${tag}${setAttr(attrs, 'color', fix(ink, ground, need))}${self ? '/' : ''}>${after}`
+      return `<${tag}${setAttr(attrs, 'color', fix(ink, ground, need, inks))}${self ? '/' : ''}>${after}`
     }
     return whole
   })
